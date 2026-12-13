@@ -1,0 +1,119 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html {
+  scrollbar-gutter: stable;
+}
+
+:root {
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
+select,
+select option {
+  background-color: #ffffff;
+  color: #1d1d1f;
+}
+
+html.dark select,
+html.dark select option {
+  background-color: #1c1e26;
+  color: #f5f5f7;
+}
+
+@layer components {
+  .vp-card {
+    @apply bg-white/70 dark:bg-[#16181D]/65 backdrop-blur-xl backdrop-saturate-150 border border-black/[0.08] dark:border-white/[0.11] rounded-xl shadow-[0_8px_30px_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.75)] dark:shadow-[0_8px_32px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.08)] transition-shadow duration-200;
+  }
+
+  .vp-card.vp-modal-in {
+    @apply bg-white/85 dark:bg-[#16181D]/85;
+  }
+
+  .vp-card-list-item {
+    @apply bg-white/75 dark:bg-[#16181D]/70 backdrop-blur-md border border-black/[0.08] dark:border-white/[0.11] rounded-xl shadow-[0_4px_18px_rgba(0,0,0,0.05)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.34)];
+    content-visibility: auto;
+    contain-intrinsic-size: auto 132px;
+  }
+
+  html.vp-no-glass .vp-card,
+  html.vp-no-glass .vp-card-list-item {
+    @apply bg-white/95 dark:bg-[#16181D]/95 backdrop-blur-none;
+  }
+
+  .vp-input {
+    @apply w-full px-3 py-2 text-sm rounded-lg bg-black/[0.03] dark:bg-white/[0.05] border border-black/[0.1] dark:border-white/[0.12] text-[#1D1D1F] dark:text-[#F5F5F7] placeholder-black/40 dark:placeholder-white/35 focus:outline-none focus:ring-2 focus:ring-black/15 dark:focus:ring-white/20 focus:border-black/30 dark:focus:border-white/30 transition;
+  }
+
+  .vp-btn-primary {
+    @apply inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium bg-[#111318] hover:bg-[#1E222B] active:scale-[0.99] text-white dark:bg-[#F5F5F7] dark:hover:bg-white dark:text-[#0B0C0F] transition disabled:opacity-50 disabled:pointer-events-none;
+  }
+
+  .vp-btn-secondary {
+    @apply inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium bg-black/[0.05] hover:bg-black/[0.08] dark:bg-white/[0.08] dark:hover:bg-white/[0.12] border border-black/[0.08] dark:border-white/[0.10] text-[#1D1D1F] dark:text-[#F5F5F7] transition disabled:opacity-50 disabled:pointer-events-none;
+  }
+
+  .vp-badge {
+    @apply inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono text-[11px] font-semibold tracking-tight;
+  }
+
+  .vp-skeleton {
+    @apply rounded-lg bg-black/[0.07] dark:bg-white/[0.08] animate-pulse;
+  }
+}
+
+@keyframes vpFadeSlide {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes vpDrawerIn {
+  from {
+    opacity: 0;
+    transform: translateX(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes vpModalIn {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.vp-page-enter {
+  animation: vpFadeSlide 120ms ease-out;
+}
+
+.vp-drawer-in {
+  animation: vpDrawerIn 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vp-modal-in {
+  animation: vpModalIn 160ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vp-page-enter,
+  .vp-drawer-in,
+  .vp-modal-in {
+    animation: none;
+  }
+}

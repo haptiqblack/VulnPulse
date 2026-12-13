@@ -1,0 +1,7 @@
+fastapi==0.168.0
+uvicorn==0.56.0
+httpx==0.29.0
+aiosqlite==0.22.1
+PyYAML==6.0.4
+tzdata==2026.6
+cryptography==51.0.1

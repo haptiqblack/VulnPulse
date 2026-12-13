@@ -1,0 +1,64 @@
+rules:
+  - name: "[HIGH] All CISA KEVs (Actively Exploited)"
+    vendor_keyword: ""
+    product_keyword: ""
+    min_cvss: 0.0
+    kev_only: true
+    enabled: true
+    channel_ids: []
+
+  - name: "Microsoft Core & Server (Critical)"
+    vendor_keyword: "microsoft"
+    product_keyword: "windows, exchange, sharepoint, sql server, office, edge, intune, active directory, entra"
+    min_cvss: 8.5
+    kev_only: false
+    enabled: true
+    channel_ids: []
+
+  - name: "Firewalls & Network Edge (Critical)"
+    vendor_keyword: "fortinet, cisco, palo alto, sonicwall, sophos"
+    product_keyword: ""
+    min_cvss: 8.5
+    kev_only: false
+    enabled: true
+    channel_ids: []
+
+  - name: "VPN & Remote Access (Critical)"
+    vendor_keyword: "ivanti, citrix, connectwise, teamviewer, screenconnect"
+    product_keyword: ""
+    min_cvss: 8.5
+    kev_only: false
+    enabled: true
+    channel_ids: []
+
+  - name: "Virtualization & NAS Storage (Critical)"
+    vendor_keyword: "vmware, broadcom, proxmox, synology, qnap"
+    product_keyword: ""
+    min_cvss: 8.5
+    kev_only: false
+    enabled: true
+    channel_ids: []
+
+  - name: "Backup, RMM & Identity (Critical)"
+    vendor_keyword: "veeam, datto, kaseya, ninjaone, okta, duo"
+    product_keyword: ""
+    min_cvss: 8.5
+    kev_only: false
+    enabled: true
+    channel_ids: []
+
+  - name: "Apple & Enterprise Linux (Critical)"
+    vendor_keyword: "apple, canonical, ubuntu, red hat, debian"
+    product_keyword: "macos, ios, ipados, linux kernel, openssl, openssh, sudo, glibc"
+    min_cvss: 8.5
+    kev_only: false
+    enabled: true
+    channel_ids: []
+
+  - name: "Browsers & Workplace Apps (Critical)"
+    vendor_keyword: "google, mozilla, adobe, zoom"
+    product_keyword: "chrome, firefox, acrobat, reader, zoom"
+    min_cvss: 8.5
+    kev_only: false
+    enabled: true
+    channel_ids: []
