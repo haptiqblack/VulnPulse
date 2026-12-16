@@ -273,7 +273,7 @@ export function DashboardView({
               </div>
             </div>
 
-            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 divide-y sm:divide-y-0 lg:divide-x divide-black/[0.06] dark:divide-white/[0.08]">
+            <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 divide-y sm:divide-y-0 lg:divide-x divide-black/[0.06] dark:divide-white/[0.08]">
               {sources.map((src) => {
                 const isBusy = Boolean(src.running || syncingSourceId === src.id);
                 const effState = isBusy ? 'syncing' : src.freshness;

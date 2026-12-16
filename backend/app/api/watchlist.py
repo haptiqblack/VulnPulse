@@ -53,6 +53,27 @@ def _row_to_rule(row: Any) -> WatchlistRuleOut:
     )
 
 
+async def _schedule_open_matched_epss(request: Request, matched_map: dict[str, Any]) -> None:
+    if not matched_map:
+        return
+    scheduler = getattr(request.app.state, "scheduler", None)
+    if not scheduler:
+        return
+    db = request.app.state.db
+    async with db.connect() as conn:
+        cur = await conn.execute(
+            """
+            SELECT cve_id
+            FROM vulnerabilities
+            WHERE status = 'open'
+              AND matched_rules_json != '[]'
+            """
+        )
+        open_ids = [r["cve_id"] for r in await cur.fetchall()]
+    if open_ids:
+        scheduler.schedule_epss_for_cves(open_ids)
+
+
 @router.get("", response_model=list[WatchlistRuleOut])
 async def list_rules(request: Request) -> list[WatchlistRuleOut]:
     db = request.app.state.db
@@ -170,7 +191,8 @@ async def import_rules(payload: WatchlistImportPayload, request: Request) -> dic
             imported_count += 1
         await conn.commit()
 
-    await evaluate_vulnerabilities(db)
+    matched_map = await evaluate_vulnerabilities(db)
+    await _schedule_open_matched_epss(request, matched_map)
     await record_audit_from_request(
         request,
         action="rule.imported",
@@ -211,7 +233,8 @@ async def create_rule(body: WatchlistRuleCreate, request: Request) -> WatchlistR
         sel = await conn.execute("SELECT * FROM watchlist_rules WHERE id = ?", (rule_id,))
         row = await sel.fetchone()
 
-    await evaluate_vulnerabilities(db)
+    matched_map = await evaluate_vulnerabilities(db)
+    await _schedule_open_matched_epss(request, matched_map)
     await record_audit_from_request(
         request,
         action="rule.created",
@@ -260,7 +283,8 @@ async def update_rule(rule_id: int, body: WatchlistRuleUpdate, request: Request)
         sel = await conn.execute("SELECT * FROM watchlist_rules WHERE id = ?", (rule_id,))
         row = await sel.fetchone()
 
-    await evaluate_vulnerabilities(db)
+    matched_map = await evaluate_vulnerabilities(db)
+    await _schedule_open_matched_epss(request, matched_map)
     await record_audit_from_request(
         request,
         action="rule.updated",
@@ -289,7 +313,9 @@ async def toggle_rule(rule_id: int, request: Request) -> WatchlistRuleOut:
         sel = await conn.execute("SELECT * FROM watchlist_rules WHERE id = ?", (rule_id,))
         updated = await sel.fetchone()
 
-    await evaluate_vulnerabilities(db)
+    matched_map = await evaluate_vulnerabilities(db)
+    if new_val == 1:
+        await _schedule_open_matched_epss(request, matched_map)
     return _row_to_rule(updated)
 
 

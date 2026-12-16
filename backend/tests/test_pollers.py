@@ -8,7 +8,7 @@ import respx
 
 from app.database import Database, utc_now_iso
 from app.pollers.cisa_kev import CISA_KEV_URL, poll_cisa_kev
-from app.pollers.epss import EPSS_API_URL, enrich_epss_for_cves
+from app.pollers.epss import EPSS_API_URL, enrich_epss_backfill, enrich_epss_for_cves
 from app.pollers.nvd_cve import NVD_API_URL, poll_nvd_cves
 from app.pollers.rss_poller import poll_rss_feeds
 from app.utils.rss_parser import parse_feed
@@ -431,5 +431,60 @@ async def test_rss_trending_three_sources_triggers_watchlist_alert(db: Database)
 
     assert res["trending_alerts"] == 1
     assert wh_route.call_count == 1
+
+
+@pytest.mark.asyncio
+async def test_epss_backfill_targets_only_open_matched_and_all_kevs(db: Database):
+    now = utc_now_iso()
+    rows_to_insert = [
+        ("CVE-2026-9001", 1, "catalog", "[]"),
+        ("CVE-2026-9002", 0, "open", '[{"id": 1, "name": "Rule"}]'),
+        ("CVE-2026-9003", 0, "catalog", "[]"),
+        ("CVE-2026-9004", 0, "ignored", '[{"id": 1, "name": "Rule"}]'),
+    ]
+    async with db.connect() as conn:
+        for cve_id, is_kev, status, matched_json in rows_to_insert:
+            await conn.execute(
+                """
+                INSERT INTO vulnerabilities (
+                    cve_id, title, description, vendor, product, cpe_matches_json,
+                    severity, is_kev, source, references_json, matched_rules_json,
+                    status, created_at, updated_at
+                ) VALUES (?, ?, 'Desc', 'Vendor', 'Prod', '[]', 'HIGH', ?, 'nvd', '[]', ?, ?, ?, ?)
+                """,
+                (cve_id, cve_id, is_kev, matched_json, status, now, now),
+            )
+        await conn.commit()
+
+    with respx.mock(assert_all_called=True) as mock:
+        epss_route = mock.get(EPSS_API_URL).mock(
+            return_value=httpx.Response(
+                200,
+                json={
+                    "data": [
+                        {"cve": "CVE-2026-9001", "epss": "0.85", "percentile": "0.97"},
+                        {"cve": "CVE-2026-9002", "epss": "0.42", "percentile": "0.81"},
+                    ]
+                },
+            )
+        )
+        async with httpx.AsyncClient() as client:
+            res = await enrich_epss_backfill(db, client)
+
+    assert res == {"status": "ok", "candidates": 2, "enriched": 2}
+    assert epss_route.call_count == 1
+    queried = set(epss_route.calls[0].request.url.params["cve"].split(","))
+    assert queried == {"CVE-2026-9001", "CVE-2026-9002"}
+
+    async with db.connect() as conn:
+        cur = await conn.execute(
+            "SELECT cve_id, epss_score, epss_percentile FROM vulnerabilities ORDER BY cve_id"
+        )
+        scores = {r["cve_id"]: (r["epss_score"], r["epss_percentile"]) for r in await cur.fetchall()}
+
+    assert scores["CVE-2026-9001"] == (0.85, 0.97)
+    assert scores["CVE-2026-9002"] == (0.42, 0.81)
+    assert scores["CVE-2026-9003"] == (None, None)
+    assert scores["CVE-2026-9004"] == (None, None)
 
 

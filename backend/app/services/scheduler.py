@@ -12,6 +12,7 @@ import httpx
 from app.database import Database, utc_now_iso
 from app.notifiers import decrypt_channel_config
 from app.pollers.cisa_kev import poll_cisa_kev
+from app.pollers.epss import enrich_epss_backfill, enrich_epss_for_cves
 from app.pollers.nvd_cve import poll_nvd_cves
 from app.pollers.rss_poller import poll_rss_feeds
 from app.services.audit import prune_old_audit_logs, record_audit
@@ -34,9 +35,11 @@ class BackgroundScheduler:
         self.config = config
         self._stop_event = asyncio.Event()
         self._tasks: list[asyncio.Task[Any]] = []
+        self._bg_tasks: set[asyncio.Task[Any]] = set()
         self._locks: dict[str, asyncio.Lock] = {
             "cisa_kev": asyncio.Lock(),
             "nvd_cve": asyncio.Lock(),
+            "epss_sync": asyncio.Lock(),
             "rss_feeds": asyncio.Lock(),
             "psa_sync": asyncio.Lock(),
             "cw_company_sync": asyncio.Lock(),
@@ -47,6 +50,7 @@ class BackgroundScheduler:
         self._status: dict[str, dict[str, Any]] = {
             "cisa_kev": {"running": False, "last_run_at": None, "next_run_at": None, "last_result": None, "last_error": None},
             "nvd_cve": {"running": False, "last_run_at": None, "next_run_at": None, "last_result": None, "last_error": None},
+            "epss_sync": {"running": False, "last_run_at": None, "next_run_at": None, "last_result": None, "last_error": None},
             "rss_feeds": {"running": False, "last_run_at": None, "next_run_at": None, "last_result": None, "last_error": None},
             "psa_sync": {"running": False, "last_run_at": None, "next_run_at": None, "last_result": None, "last_error": None},
             "cw_company_sync": {"running": False, "last_run_at": None, "next_run_at": None, "last_result": None, "last_error": None},
@@ -63,6 +67,7 @@ class BackgroundScheduler:
             asyncio.create_task(self._startup_bootstrap(), name="vp-bootstrap"),
             asyncio.create_task(self._loop_job("cisa_kev", "kev_poll_interval_minutes", 15, initial_delay=10), name="vp-kev"),
             asyncio.create_task(self._loop_job("nvd_cve", "nvd_poll_interval_minutes", 30, initial_delay=25), name="vp-nvd"),
+            asyncio.create_task(self._loop_job("epss_sync", "epss_sync_interval_minutes", 1440, initial_delay=30), name="vp-epss"),
             asyncio.create_task(self._loop_job("rss_feeds", "rss_poll_interval_minutes", 30, initial_delay=15), name="vp-rss"),
             asyncio.create_task(self._loop_job("psa_sync", "psa_sync_interval_minutes", 5, initial_delay=20), name="vp-psa-sync"),
             asyncio.create_task(self._loop_job("cw_company_sync", "cw_company_sync_interval_minutes", 1440, initial_delay=50), name="vp-cw-company-sync"),
@@ -73,11 +78,31 @@ class BackgroundScheduler:
 
     async def stop(self) -> None:
         self._stop_event.set()
-        for task in self._tasks:
+        all_tasks = [*self._tasks, *self._bg_tasks]
+        for task in all_tasks:
             task.cancel()
-        if self._tasks:
-            await asyncio.gather(*self._tasks, return_exceptions=True)
+        if all_tasks:
+            await asyncio.gather(*all_tasks, return_exceptions=True)
         self._tasks.clear()
+        self._bg_tasks.clear()
+
+    def schedule_epss_for_cves(self, cve_ids: list[str]) -> asyncio.Task[Any] | None:
+        if not cve_ids or self._stop_event.is_set() or not self._tasks:
+            return None
+
+        async def _run() -> None:
+            try:
+                async with self._locks["epss_sync"]:
+                    await enrich_epss_for_cves(self.db, self.client, cve_ids)
+            except asyncio.CancelledError:
+                return
+            except Exception as exc:
+                logger.warning("Background EPSS enrichment failed: %s", exc)
+
+        task = asyncio.create_task(_run(), name="vp-epss-watchlist")
+        self._bg_tasks.add(task)
+        task.add_done_callback(self._bg_tasks.discard)
+        return task
 
     async def _startup_bootstrap(self) -> None:
         """Auto-seed existing CISA KEVs on first boot if enabled."""
@@ -237,6 +262,8 @@ class BackgroundScheduler:
                     res = await poll_cisa_kev(self.db, self.client, seed_mode=use_seed, force=force)
                 elif job_name == "nvd_cve":
                     res = await poll_nvd_cves(self.db, self.client, force=force)
+                elif job_name == "epss_sync":
+                    res = await enrich_epss_backfill(self.db, self.client, force=force)
                 elif job_name == "rss_feeds":
                     res = await poll_rss_feeds(self.db, self.client, force=force)
                 elif job_name == "psa_sync":

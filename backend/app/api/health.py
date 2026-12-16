@@ -141,6 +141,11 @@ async def stats(request: Request) -> dict[str, Any]:
         rss_last_row = await rss_last_cur.fetchone()
         rss_last_polled_at = str(rss_last_row[0] or "") if rss_last_row else ""
 
+        epss_scored_count = await scalar("SELECT COUNT(*) FROM vulnerabilities WHERE epss_score IS NOT NULL")
+        epss_last_cur = await conn.execute("SELECT MAX(epss_updated_at) FROM vulnerabilities")
+        epss_last_row = await epss_last_cur.fetchone()
+        epss_last_updated_at = str(epss_last_row[0] or "") if epss_last_row else ""
+
         cw_company_count = await scalar("SELECT COUNT(*) FROM cw_companies")
         ninjaone_device_count = await scalar("SELECT COALESCE(SUM(device_count), 0) FROM ninjaone_orgs")
 
@@ -181,6 +186,7 @@ async def stats(request: Request) -> dict[str, Any]:
 
     kev_interval = await _interval("kev_poll_interval_minutes", 15)
     nvd_interval = await _interval("nvd_poll_interval_minutes", 30)
+    epss_interval = await _interval("epss_sync_interval_minutes", 1440)
     rss_interval = await _interval("rss_poll_interval_minutes", 30)
     psa_interval = await _interval("psa_sync_interval_minutes", 5)
     cw_co_interval = await _interval("cw_company_sync_interval_minutes", 1440)
@@ -209,6 +215,16 @@ async def stats(request: Request) -> dict[str, Any]:
             [],
             "",
             f"{total_vulns:,} CVEs",
+            "vulnerabilities",
+        ),
+        (
+            "epss_sync",
+            "FIRST EPSS",
+            True,
+            epss_interval,
+            [epss_last_updated_at],
+            "",
+            f"{epss_scored_count:,} scored",
             "vulnerabilities",
         ),
         (
@@ -338,11 +354,11 @@ async def trigger_scheduler_job(job_name: str, request: Request, force: bool = T
 
     if job_name == "all":
         results = {}
-        for name in ("cisa_kev", "nvd_cve", "rss_feeds", "psa_sync"):
+        for name in ("cisa_kev", "nvd_cve", "epss_sync", "rss_feeds", "psa_sync"):
             results[name] = await scheduler.run_job(name, force=force)
         return {"status": "ok", "results": results}
 
-    if job_name not in ("cisa_kev", "nvd_cve", "rss_feeds", "psa_sync", "cw_company_sync", "ninjaone_sync", "backup"):
+    if job_name not in ("cisa_kev", "nvd_cve", "epss_sync", "rss_feeds", "psa_sync", "cw_company_sync", "ninjaone_sync", "backup"):
         raise HTTPException(status_code=404, detail=f"Unknown job '{job_name}'.")
 
     if job_name in ("backup", "cw_company_sync", "ninjaone_sync") and not has_role(getattr(request.state, "role", None), "admin"):

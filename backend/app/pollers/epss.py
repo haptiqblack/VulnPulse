@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
+from typing import Any
 
 import httpx
 
@@ -14,6 +16,8 @@ logger = logging.getLogger("vulnpulse.epss")
 
 EPSS_API_URL = "https://api.first.org/data/v1/epss"
 BATCH_SIZE = 50
+_SQL_CHUNK_SIZE = 500
+_BATCH_DELAY_SECONDS = 0.1
 
 
 async def enrich_epss_for_cves(
@@ -33,14 +37,17 @@ async def enrich_epss_for_cves(
     if force:
         to_fetch = unique_ids
     else:
-        placeholders = ",".join("?" for _ in unique_ids)
+        fresh_map: dict[str, str | None] = {}
         async with db.connect() as conn:
-            cursor = await conn.execute(
-                f"SELECT cve_id, epss_updated_at FROM vulnerabilities WHERE cve_id IN ({placeholders})",
-                unique_ids,
-            )
-            rows = await cursor.fetchall()
-            fresh_map = {r["cve_id"]: r["epss_updated_at"] for r in rows}
+            for idx in range(0, len(unique_ids), _SQL_CHUNK_SIZE):
+                chunk = unique_ids[idx : idx + _SQL_CHUNK_SIZE]
+                placeholders = ",".join("?" for _ in chunk)
+                cursor = await conn.execute(
+                    f"SELECT cve_id, epss_updated_at FROM vulnerabilities WHERE cve_id IN ({placeholders})",
+                    chunk,
+                )
+                for r in await cursor.fetchall():
+                    fresh_map[r["cve_id"]] = r["epss_updated_at"]
 
         for cid in unique_ids:
             updated_at = fresh_map.get(cid)
@@ -54,6 +61,8 @@ async def enrich_epss_for_cves(
     now = utc_now_iso()
 
     for i in range(0, len(to_fetch), BATCH_SIZE):
+        if i > 0 and _BATCH_DELAY_SECONDS > 0:
+            await asyncio.sleep(_BATCH_DELAY_SECONDS)
         batch = to_fetch[i : i + BATCH_SIZE]
         try:
             resp = await get_limited(
@@ -96,3 +105,30 @@ async def enrich_epss_for_cves(
             await conn.commit()
 
     return enriched
+
+
+async def enrich_epss_backfill(
+    db: Database,
+    client: httpx.AsyncClient,
+    *,
+    force: bool = False,
+) -> dict[str, Any]:
+    """Backfill/refresh FIRST EPSS for all CISA KEVs and open watchlist-matched CVEs."""
+    async with db.connect() as conn:
+        cur = await conn.execute(
+            """
+            SELECT cve_id
+            FROM vulnerabilities
+            WHERE is_kev = 1
+               OR (status = 'open' AND matched_rules_json != '[]')
+            ORDER BY is_kev DESC, updated_at DESC
+            """
+        )
+        cve_ids = [r["cve_id"] for r in await cur.fetchall()]
+
+    enriched = await enrich_epss_for_cves(db, client, cve_ids, force=force)
+    return {
+        "status": "ok",
+        "candidates": len(cve_ids),
+        "enriched": enriched,
+    }

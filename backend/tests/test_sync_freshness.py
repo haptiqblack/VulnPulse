@@ -33,6 +33,7 @@ async def test_stats_sync_sources_persisted_freshness_states(api_client):
     assert set(by_id.keys()) == {
         "cisa_kev",
         "nvd_cve",
+        "epss_sync",
         "rss_feeds",
         "psa_sync",
         "cw_company_sync",
@@ -56,3 +57,25 @@ async def test_scheduler_trigger_accepts_cw_company_sync_route(api_client):
     body = resp.json()
     assert body["job"] == "cw_company_sync"
     assert body["result"]["status"] == "skipped"
+
+
+@pytest.mark.asyncio
+async def test_scheduler_trigger_epss_sync_route(api_client, monkeypatch):
+    from app.services import scheduler as sched_mod
+
+    called = {"count": 0, "force": False}
+
+    async def fake_backfill(db, client, *, force=False):
+        called["count"] += 1
+        called["force"] = force
+        return {"status": "ok", "candidates": 3, "enriched": 2}
+
+    monkeypatch.setattr(sched_mod, "enrich_epss_backfill", fake_backfill)
+
+    client, _ = api_client
+    resp = await client.post("/api/scheduler/trigger/epss_sync")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["job"] == "epss_sync"
+    assert body["result"] == {"status": "ok", "candidates": 3, "enriched": 2}
+    assert called == {"count": 1, "force": True}
