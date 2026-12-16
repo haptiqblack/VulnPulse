@@ -2,13 +2,37 @@
 
 from __future__ import annotations
 
+import asyncio
 import html
+import time
 from typing import Any
 
 import httpx
 
 from app.models import AlertPayload, ArticlePayload, ChannelConfigField, NotifyResult
 from app.notifiers.base import BaseNotifier, safe_link
+
+_MIN_SEND_INTERVAL_SECONDS = 1.1
+_MAX_429_RETRIES = 2
+_MAX_RETRY_AFTER_SECONDS = 30.0
+_CHAT_LOCKS: dict[str, asyncio.Lock] = {}
+_CHAT_NEXT_SEND_AT: dict[str, float] = {}
+
+
+def _parse_retry_after(resp: httpx.Response) -> float:
+    try:
+        retry_after = (resp.json().get("parameters") or {}).get("retry_after")
+        if retry_after is not None:
+            return float(retry_after)
+    except Exception:
+        pass
+    header_val = resp.headers.get("Retry-After")
+    if header_val:
+        try:
+            return float(header_val)
+        except ValueError:
+            pass
+    return 5.0
 
 
 def _is_truthy(val: Any) -> bool:
@@ -45,24 +69,45 @@ async def _send_telegram_message(
             return NotifyResult(ok=False, status="failed", detail="Telegram message_thread_id must be an integer.")
 
     try:
-        resp = await client.post(url, json=body, follow_redirects=False)
-        if 300 <= resp.status_code < 400:
-            return NotifyResult(ok=False, status="failed", detail=f"Endpoint redirected (HTTP {resp.status_code}); configure the final URL.")
-        if 200 <= resp.status_code < 300:
-            data = resp.json()
-            if data.get("ok"):
-                msg_id = (data.get("result") or {}).get("message_id", "?")
-                return NotifyResult(ok=True, status="sent", detail=f"Telegram delivered (message #{msg_id}).")
-            return NotifyResult(
-                ok=False,
-                status="failed",
-                detail=f"Telegram API rejected request: {data.get('description', 'unknown error')}",
-            )
-        return NotifyResult(
-            ok=False,
-            status="failed",
-            detail=f"Telegram HTTP {resp.status_code}: {resp.text[:200]}",
-        )
+        if len(_CHAT_LOCKS) > 500:
+            _CHAT_LOCKS.clear()
+            _CHAT_NEXT_SEND_AT.clear()
+        lock = _CHAT_LOCKS.setdefault(chat_id, asyncio.Lock())
+        async with lock:
+            for attempt in range(_MAX_429_RETRIES + 1):
+                if _MIN_SEND_INTERVAL_SECONDS > 0:
+                    wait = _CHAT_NEXT_SEND_AT.get(chat_id, 0.0) - time.monotonic()
+                    if wait > 0:
+                        await asyncio.sleep(wait)
+
+                resp = await client.post(url, json=body, follow_redirects=False)
+                _CHAT_NEXT_SEND_AT[chat_id] = time.monotonic() + _MIN_SEND_INTERVAL_SECONDS
+
+                if resp.status_code == 429:
+                    retry_after = _parse_retry_after(resp)
+                    if attempt < _MAX_429_RETRIES and retry_after <= _MAX_RETRY_AFTER_SECONDS:
+                        delay = max(1.0, float(retry_after)) + 0.25
+                        _CHAT_NEXT_SEND_AT[chat_id] = time.monotonic() + delay
+                        await asyncio.sleep(delay)
+                        continue
+
+                if 300 <= resp.status_code < 400:
+                    return NotifyResult(ok=False, status="failed", detail=f"Endpoint redirected (HTTP {resp.status_code}); configure the final URL.")
+                if 200 <= resp.status_code < 300:
+                    data = resp.json()
+                    if data.get("ok"):
+                        msg_id = (data.get("result") or {}).get("message_id", "?")
+                        return NotifyResult(ok=True, status="sent", detail=f"Telegram delivered (message #{msg_id}).")
+                    return NotifyResult(
+                        ok=False,
+                        status="failed",
+                        detail=f"Telegram API rejected request: {data.get('description', 'unknown error')}",
+                    )
+                return NotifyResult(
+                    ok=False,
+                    status="failed",
+                    detail=f"Telegram HTTP {resp.status_code}: {resp.text[:200]}",
+                )
     except Exception as exc:
         return NotifyResult(ok=False, status="failed", detail=f"Telegram request error: {exc}")
 

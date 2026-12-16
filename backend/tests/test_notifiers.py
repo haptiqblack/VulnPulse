@@ -238,3 +238,48 @@ async def test_telegram_alert_and_article_notifications():
     art_body = json.loads(tg_route.calls[1].request.content)
     assert "Ransomware &lt;Analysis&gt; &amp; Mitigation" in art_body["text"]
     assert art_body["disable_web_page_preview"] is False
+
+
+@pytest.mark.asyncio
+async def test_telegram_retries_on_429_retry_after(monkeypatch):
+    from app.notifiers import telegram as tg_mod
+
+    sleeps: list[float] = []
+
+    async def fake_sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+
+    monkeypatch.setattr(tg_mod, "_MIN_SEND_INTERVAL_SECONDS", 0.0)
+    monkeypatch.setattr(tg_mod.asyncio, "sleep", fake_sleep)
+    tg_mod._CHAT_LOCKS.pop("-100429000", None)
+    tg_mod._CHAT_NEXT_SEND_AT.pop("-100429000", None)
+
+    notifier = TelegramNotifier()
+    cfg = {
+        "bot_token": "12345:retry-token",
+        "chat_id": "-100429000",
+    }
+    payload = _sample_payload("discovered")
+
+    with respx.mock(assert_all_called=True) as mock:
+        tg_route = mock.post("https://api.telegram.org/bot12345:retry-token/sendMessage").mock(
+            side_effect=[
+                httpx.Response(
+                    429,
+                    json={
+                        "ok": False,
+                        "error_code": 429,
+                        "description": "Too Many Requests: retry after 8",
+                        "parameters": {"retry_after": 8},
+                    },
+                ),
+                httpx.Response(200, json={"ok": True, "result": {"message_id": 202}}),
+            ]
+        )
+        async with httpx.AsyncClient() as client:
+            res = await notifier.send_alert(client, cfg, payload)
+
+    assert res.ok and "#202" in res.detail
+    assert tg_route.call_count == 2
+    assert len(sleeps) == 1
+    assert 8.0 <= sleeps[0] <= 9.0
