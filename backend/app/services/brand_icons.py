@@ -18,6 +18,8 @@ from app.pollers.http_client import get_limited
 
 logger = logging.getLogger("vulnpulse.icons")
 
+BUNDLED_ICONS_DIR = Path(__file__).resolve().parent.parent / "assets" / "vendor_icons"
+
 HTML_MAX_BYTES = 1024 * 1024
 ICON_MAX_BYTES = 512 * 1024
 CUSTOM_UPLOAD_MAX_BYTES = 256 * 1024
@@ -117,6 +119,19 @@ def _find_custom_override(data_dir: Path, host: str) -> tuple[bytes, str] | None
     safe_host = host.replace("..", "").replace("/", "").replace("\\", "")
     for ext, mime in CUSTOM_EXTS:
         candidate = custom_dir / f"{safe_host}{ext}"
+        if candidate.is_file():
+            raw = candidate.read_bytes()
+            detected = detect_image_mime(raw)
+            return (raw, detected or mime)
+    return None
+
+
+def _find_bundled_icon(host: str) -> tuple[bytes, str] | None:
+    if not BUNDLED_ICONS_DIR.is_dir():
+        return None
+    safe_host = host.replace("..", "").replace("/", "").replace("\\", "")
+    for ext, mime in CUSTOM_EXTS:
+        candidate = BUNDLED_ICONS_DIR / f"{safe_host}{ext}"
         if candidate.is_file():
             raw = candidate.read_bytes()
             detected = detect_image_mime(raw)
@@ -228,6 +243,10 @@ async def fetch_vendor_icon(
     override = _find_custom_override(data_dir, host)
     if override:
         return override
+
+    bundled = _find_bundled_icon(host)
+    if bundled:
+        return bundled
 
     cache_dir = data_dir / "icons" / "cache"
     cache_dir.mkdir(parents=True, exist_ok=True)

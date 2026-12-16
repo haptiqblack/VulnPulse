@@ -5,10 +5,11 @@ from __future__ import annotations
 import base64
 import json
 from datetime import datetime, timezone
+from pathlib import Path
 
 import pytest
 
-from app.database import utc_now_iso
+from app.database import Database, utc_now_iso
 
 # Valid 1x1 PNG binary
 _SAMPLE_PNG = base64.b64decode(
@@ -229,3 +230,69 @@ async def test_custom_vendor_logo_upload_validation_and_reset(api_client):
     feeds_reset = (await client.get("/api/feeds?category=Vendor%20Blog")).json()
     assert feeds_reset[0]["has_custom_icon"] is False
     assert feeds_reset[0]["icon_version"] == ""
+
+
+@pytest.mark.asyncio
+async def test_bundled_vendor_icon_served_and_overridable(api_client):
+    client, _ = api_client
+    blogs = (await client.get("/api/feeds?category=Vendor%20Blog")).json()
+    crowdstrike = next(b for b in blogs if b["name"] == "CrowdStrike Blog")
+    feed_id = crowdstrike["id"]
+    assert crowdstrike["has_custom_icon"] is False
+
+    bundled_path = (
+        Path(__file__).resolve().parent.parent
+        / "app"
+        / "assets"
+        / "vendor_icons"
+        / "www.crowdstrike.com.png"
+    )
+    bundled_bytes = bundled_path.read_bytes()
+
+    get_bundled = await client.get(f"/api/feeds/{feed_id}/icon")
+    assert get_bundled.status_code == 200
+    assert get_bundled.headers["content-type"].startswith("image/png")
+    assert get_bundled.content == bundled_bytes
+
+    png_data_url = f"data:image/png;base64,{base64.b64encode(_SAMPLE_PNG).decode('ascii')}"
+    ok_up = await client.post(f"/api/feeds/{feed_id}/icon", json={"image_base64": png_data_url})
+    assert ok_up.status_code == 200
+    assert ok_up.json()["has_custom_icon"] is True
+
+    get_override = await client.get(f"/api/feeds/{feed_id}/icon")
+    assert get_override.status_code == 200
+    assert get_override.content == _SAMPLE_PNG
+
+    reset = await client.delete(f"/api/feeds/{feed_id}/icon")
+    assert reset.status_code == 200
+    assert reset.json()["removed"] is True
+
+    get_restored = await client.get(f"/api/feeds/{feed_id}/icon")
+    assert get_restored.status_code == 200
+    assert get_restored.content == bundled_bytes
+
+
+@pytest.mark.asyncio
+async def test_vendor_blogs_v2_upgrade_seeds_missing_feeds(test_config):
+    db = Database(test_config.db_path)
+    await db.init(test_config)
+
+    # Simulate an existing pre-upgrade DB that had only the original 6 feeds and vendor_blogs_seeded = 'true'
+    async with db.connect() as conn:
+        await conn.execute("DELETE FROM rss_feeds WHERE id > 6")
+        await conn.execute("DELETE FROM app_settings WHERE key = 'vendor_blogs_v2_seeded'")
+        await conn.commit()
+        count_before = (await (await conn.execute("SELECT COUNT(*) FROM rss_feeds")).fetchone())[0]
+    assert count_before == 6
+
+    await db.init(test_config)
+
+    async with db.connect() as conn:
+        rows = await (await conn.execute("SELECT name, category, notify_enabled FROM rss_feeds ORDER BY id")).fetchall()
+        flag = await (await conn.execute("SELECT value FROM app_settings WHERE key = 'vendor_blogs_v2_seeded'")).fetchone()
+    assert len(rows) == 16
+    names = {r["name"] for r in rows}
+    assert "FortiGuard Labs" in names
+    assert "WatchTowr Labs" in names
+    assert "The Hacker News" in names
+    assert flag is not None and flag["value"] == "true"

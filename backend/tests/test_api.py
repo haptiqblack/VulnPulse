@@ -117,17 +117,30 @@ async def test_channels_secret_masking_and_test_alert(api_client):
 async def test_feeds_seeded_and_settings_masking(api_client):
     client, _ = api_client
     feeds = (await client.get("/api/feeds")).json()
-    assert len(feeds) == 6
+    assert len(feeds) == 16
     names = {f["name"] for f in feeds}
-    assert "MSRC Security Update Guide" in names
-    assert "CISA Cybersecurity Advisories" in names
-    assert "BleepingComputer" in names
-    assert "Sophos Threat Research" in names
-    assert "Huntress Threat Blog" in names
-    assert "CrowdStrike Blog" in names
+    for expected in (
+        "MSRC Security Update Guide",
+        "CISA Cybersecurity Advisories",
+        "BleepingComputer",
+        "Sophos Threat Research",
+        "Huntress Threat Blog",
+        "CrowdStrike Blog",
+        "FortiGuard Labs",
+        "Arctic Wolf Labs",
+        "Rapid7 Blog",
+        "Cisco Talos",
+        "SentinelOne Labs",
+        "Microsoft Security Blog",
+        "Palo Alto Unit 42",
+        "SANS ISC",
+        "WatchTowr Labs",
+        "The Hacker News",
+    ):
+        assert expected in names
 
     blogs = (await client.get("/api/feeds?category=Vendor%20Blog")).json()
-    assert len(blogs) == 3
+    assert len(blogs) == 12
     assert all(b["notify_enabled"] is True for b in blogs)
 
     toggled = await client.patch(f"/api/feeds/{blogs[0]['id']}/toggle-notify")

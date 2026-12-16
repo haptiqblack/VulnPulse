@@ -264,6 +264,19 @@ DEFAULT_VENDOR_BLOGS = [
     ("Sophos Threat Research", "https://news.sophos.com/en-us/category/threat-research/feed/", "Vendor Blog", 1),
     ("Huntress Threat Blog", "https://www.huntress.com/blog/rss.xml", "Vendor Blog", 1),
     ("CrowdStrike Blog", "https://www.crowdstrike.com/en-us/blog/feed", "Vendor Blog", 1),
+    ("FortiGuard Labs", "https://filestore.fortinet.com/fortiguard/rss/threatsignal.xml", "Vendor Blog", 1),
+    ("Arctic Wolf Labs", "https://arcticwolf.com/resources/blog/feed/", "Vendor Blog", 1),
+    ("Rapid7 Blog", "https://www.rapid7.com/blog/rss/", "Vendor Blog", 1),
+    ("Cisco Talos", "https://blog.talosintelligence.com/rss/", "Vendor Blog", 1),
+    ("SentinelOne Labs", "https://www.sentinelone.com/labs/feed/", "Vendor Blog", 1),
+    ("Microsoft Security Blog", "https://www.microsoft.com/en-us/security/blog/feed/", "Vendor Blog", 1),
+    ("Palo Alto Unit 42", "https://unit42.paloaltonetworks.com/feed/", "Vendor Blog", 1),
+    ("SANS ISC", "https://isc.sans.edu/rssfeed_full.xml", "Vendor Blog", 1),
+    ("WatchTowr Labs", "https://labs.watchtowr.com/rss/", "Vendor Blog", 1),
+]
+
+DEFAULT_ADDITIONAL_FEEDS = [
+    ("The Hacker News", "https://feeds.feedburner.com/TheHackersNews", "News", 0),
 ]
 
 
@@ -444,6 +457,27 @@ class Database:
                 await conn.execute(
                     """
                     INSERT INTO app_settings (key, value) VALUES ('vendor_blogs_seeded', 'true')
+                    ON CONFLICT(key) DO UPDATE SET value = 'true'
+                    """
+                )
+
+            vb2_cur = await conn.execute(
+                "SELECT value FROM app_settings WHERE key = 'vendor_blogs_v2_seeded'"
+            )
+            vb2_row = await vb2_cur.fetchone()
+            if not vb2_row or vb2_row["value"].lower() != "true":
+                for name, url, category, notify_enabled in (*DEFAULT_VENDOR_BLOGS, *DEFAULT_ADDITIONAL_FEEDS):
+                    await conn.execute(
+                        """
+                        INSERT OR IGNORE INTO rss_feeds (
+                            name, url, category, enabled, notify_enabled, created_at
+                        ) VALUES (?, ?, ?, 1, ?, ?)
+                        """,
+                        (name, url, category, notify_enabled, now),
+                    )
+                await conn.execute(
+                    """
+                    INSERT INTO app_settings (key, value) VALUES ('vendor_blogs_v2_seeded', 'true')
                     ON CONFLICT(key) DO UPDATE SET value = 'true'
                     """
                 )
