@@ -5,12 +5,10 @@ import { roleBadgeClass, UserAvatar } from './UserAvatar';
 import {
   ActivityIcon,
   AlertIcon,
-  BellIcon,
   BookOpenIcon,
   ChevronDownIcon,
   FilterIcon,
   LogOutIcon,
-  PlugIcon,
   RssIcon,
   SlidersIcon,
   UserIcon,
@@ -23,21 +21,19 @@ const NAV_SECTIONS = [
     items: [
       { id: 'dashboard', label: 'Dashboard', icon: ActivityIcon },
       { id: 'vulnerabilities', label: 'Vulnerabilities', icon: AlertIcon },
-      { id: 'blogs', label: 'Vendor Blogs', icon: BookOpenIcon },
     ],
   },
   {
     title: 'Intelligence',
     items: [
       { id: 'watchlist', label: 'Watchlist Rules', icon: FilterIcon },
+      { id: 'blogs', label: 'Vendor Blogs', icon: BookOpenIcon },
       { id: 'feeds', label: 'Security Feeds', icon: RssIcon },
     ],
   },
   {
-    title: 'Automation',
+    title: 'System',
     items: [
-      { id: 'channels', label: 'Notifications', icon: BellIcon },
-      { id: 'integrations', label: 'Integrations', icon: PlugIcon },
       { id: 'settings', label: 'Settings', icon: SlidersIcon },
     ],
   },
@@ -136,9 +132,7 @@ export function Sidebar({ activeTab, onSelect, onQuickFilter, stats, health, aut
                 {section.title}
               </div>
               <div class="contents md:flex md:flex-col md:gap-0.5">
-                {section.items
-                  .filter((item) => isAdmin || (item.id !== 'integrations' && item.id !== 'settings'))
-                  .map((item) => {
+                {section.items.map((item) => {
                   const Icon = item.icon;
                   const active = activeTab === item.id;
                   let badge = null;
@@ -147,7 +141,7 @@ export function Sidebar({ activeTab, onSelect, onQuickFilter, stats, health, aut
                     badge = stats.open_tracked ?? stats.open_matched_vulnerabilities;
                   } else if (item.id === 'watchlist' && stats?.active_rules > 0) {
                     badge = stats.active_rules;
-                  } else if (item.id === 'channels' && (stats?.failed_alerts_24h ?? 0) > 0) {
+                  } else if (item.id === 'settings' && (stats?.failed_alerts_24h ?? 0) > 0) {
                     badge = `${stats.failed_alerts_24h} !`;
                     badgeDanger = true;
                   }
@@ -157,14 +151,23 @@ export function Sidebar({ activeTab, onSelect, onQuickFilter, stats, health, aut
                       key={item.id}
                       type="button"
                       onClick={() => onSelect(item.id)}
-                      class={`flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium whitespace-nowrap transition ${
+                      class={`relative flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium whitespace-nowrap transition ${
                         active
                           ? 'bg-black/[0.07] text-[#111318] dark:bg-white/[0.11] dark:text-white border border-black/[0.06] dark:border-white/[0.08]'
                           : 'border border-transparent text-black/70 dark:text-white/70 hover:bg-black/[0.04] dark:hover:bg-white/[0.05]'
                       }`}
                     >
+                      {active && (
+                        <span class="hidden md:block absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 rounded-full bg-[#0071E3]" />
+                      )}
                       <span class="flex items-center gap-2.5">
-                        <Icon className="w-4 h-4 shrink-0" />
+                        <Icon
+                          className={`w-4 h-4 shrink-0 ${
+                            active
+                              ? 'text-[#0071E3] dark:text-[#60A5FA]'
+                              : 'text-black/50 dark:text-white/50'
+                          }`}
+                        />
                         <span>{item.label}</span>
                       </span>
                       {badge !== null && (
@@ -237,7 +240,7 @@ export function Sidebar({ activeTab, onSelect, onQuickFilter, stats, health, aut
           {isAdmin && (
             <button
               type="button"
-              onClick={() => onSelect('integrations')}
+              onClick={() => onSelect('settings', { settingsTab: 'integrations' })}
               class="hidden md:flex w-full items-center justify-between gap-2 text-[11px] text-black/60 dark:text-white/60 hover:text-black dark:hover:text-white transition text-left"
             >
               <span class="flex items-center gap-2 min-w-0">

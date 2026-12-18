@@ -5,6 +5,7 @@ const CVE_PATTERN = /^CVE-\d{4}-\d+$/i;
 
 export function CommandPalette({
   open,
+  authStatus = null,
   onClose,
   onNavigate,
   onSelectCve,
@@ -17,6 +18,7 @@ export function CommandPalette({
   const [query, setQuery] = useState('');
   const [activeIdx, setActiveIdx] = useState(0);
   const inputRef = useRef(null);
+  const isAdmin = String(authStatus?.role || 'admin').toLowerCase() === 'admin';
 
   useEffect(() => {
     if (open) {
@@ -35,9 +37,53 @@ export function CommandPalette({
     { id: 'nav-watchlist', group: 'Navigate', label: 'Watchlist Rules', hint: 'Vendor & product matching', run: () => onNavigate('watchlist') },
     { id: 'nav-blogs', group: 'Navigate', label: 'Vendor Blogs', hint: 'Sophos, Huntress, CrowdStrike', run: () => onNavigate('blogs') },
     { id: 'nav-feeds', group: 'Navigate', label: 'Security Feeds', hint: 'RSS & advisory streams', run: () => onNavigate('feeds') },
-    { id: 'nav-channels', group: 'Navigate', label: 'Notifications', hint: 'Teams, Slack, Discord, Telegram, Email', run: () => onNavigate('channels') },
-    { id: 'nav-integrations', group: 'Navigate', label: 'Integrations', hint: 'ConnectWise PSA & templates', run: () => onNavigate('integrations') },
-    { id: 'nav-settings', group: 'Navigate', label: 'Settings', hint: 'Polling, Backups, Audit Logs', run: () => onNavigate('settings') },
+    {
+      id: 'nav-channels',
+      group: 'Settings',
+      label: 'Notifications',
+      hint: 'Teams, Slack, Discord, Telegram, Email & delivery log',
+      run: () => onNavigate('settings', { settingsTab: 'notifications' }),
+    },
+    {
+      id: 'nav-integrations',
+      group: 'Settings',
+      label: 'Integrations',
+      hint: 'ConnectWise PSA & NinjaOne RMM',
+      adminOnly: true,
+      run: () => onNavigate('settings', { settingsTab: 'integrations' }),
+    },
+    {
+      id: 'nav-settings',
+      group: 'Settings',
+      label: 'General & Polling',
+      hint: 'Intervals, NVD API key & security posture',
+      adminOnly: true,
+      run: () => onNavigate('settings', { settingsTab: 'general' }),
+    },
+    {
+      id: 'nav-users',
+      group: 'Settings',
+      label: 'Users & Roles',
+      hint: 'Manage accounts & RBAC permissions',
+      adminOnly: true,
+      run: () => onNavigate('settings', { settingsTab: 'users' }),
+    },
+    {
+      id: 'nav-backups',
+      group: 'Settings',
+      label: 'Local Backups',
+      hint: 'Automated WAL snapshots & retention',
+      adminOnly: true,
+      run: () => onNavigate('settings', { settingsTab: 'backups' }),
+    },
+    {
+      id: 'nav-audit',
+      group: 'Settings',
+      label: 'Audit Logs',
+      hint: 'Activity & security trail exports',
+      adminOnly: true,
+      run: () => onNavigate('settings', { settingsTab: 'audit' }),
+    },
     {
       id: 'preset-critical-kev',
       group: 'Quick Filters',
@@ -60,7 +106,7 @@ export function CommandPalette({
       hint: 'Background canvas toggle',
       run: () => onToggleAnimatedBg?.(),
     },
-  ];
+  ].filter((c) => isAdmin || !c.adminOnly);
 
   const dynamicItems = [];
   if (trimmed) {

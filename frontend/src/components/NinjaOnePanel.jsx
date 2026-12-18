@@ -323,10 +323,10 @@ export function NinjaOnePanel({ onBack, onOpenMapping, onToast, onChanged }) {
             <span class="vp-badge bg-black/[0.05] dark:bg-white/[0.07] font-mono">
               {cfg.org_count || 0} org(s)
             </span>
-            <span class="vp-badge bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 font-mono">
+            <span class="vp-badge bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-mono">
               {cfg.mapped_org_count || 0} mapped to CW
             </span>
-            <span class="vp-badge bg-amber-500/12 text-amber-800 dark:text-amber-300 font-mono">
+            <span class="vp-badge bg-amber-500/15 text-amber-800 dark:text-amber-300 font-mono">
               {cfg.internal_org_count || 0} internal
             </span>
           </div>

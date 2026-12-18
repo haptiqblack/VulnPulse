@@ -207,11 +207,11 @@ export function WatchlistView({ authStatus = null, onToast, onChanged }) {
                       {r.product_keyword && (
                         <span class="vp-badge bg-black/[0.06] dark:bg-white/[0.08]">Product: {r.product_keyword}</span>
                       )}
-                      <span class="vp-badge bg-blue-500/12 text-blue-700 dark:text-blue-300">
+                      <span class="vp-badge bg-blue-500/15 text-blue-700 dark:text-blue-300">
                         CVSS &ge; {r.min_cvss.toFixed(1)}
                       </span>
                       {r.min_blog_sources > 0 && (
-                        <span class="vp-badge bg-indigo-500/12 text-indigo-700 dark:text-indigo-300">
+                        <span class="vp-badge bg-indigo-500/15 text-indigo-700 dark:text-indigo-300">
                           Trending &ge; {r.min_blog_sources} sources
                         </span>
                       )}
@@ -245,7 +245,7 @@ export function WatchlistView({ authStatus = null, onToast, onChanged }) {
                   {r.channel_ids?.some((cid) =>
                     channels.some((ch) => ch.id === cid && ch.channel_type === 'connectwise'),
                   ) && (
-                    <span class="vp-badge bg-amber-500/12 text-amber-700 dark:text-amber-300 border border-amber-500/20">
+                    <span class="vp-badge bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/20">
                       ConnectWise PSA
                     </span>
                   )}

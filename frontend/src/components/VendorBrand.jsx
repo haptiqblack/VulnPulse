@@ -112,7 +112,7 @@ const BRAND_PRESETS = [
     pillClass: 'bg-[#005BC8]/10 text-[#005BC8] dark:bg-[#005BC8]/20 dark:text-[#6EB2FF] border border-[#005BC8]/20',
     activePillClass: 'bg-[#005BC8] text-white shadow-sm',
     barClass: 'bg-[#005BC8]',
-    iconBgClass: 'bg-[#005BC8]/12 text-[#005BC8] dark:bg-[#005BC8]/25 dark:text-[#6EB2FF]',
+    iconBgClass: 'bg-[#005BC8]/15 text-[#005BC8] dark:bg-[#005BC8]/25 dark:text-[#6EB2FF]',
     Icon: SophosSvg,
   },
   {
@@ -123,7 +123,7 @@ const BRAND_PRESETS = [
     pillClass: 'bg-[#00837B]/10 text-[#00756D] dark:bg-[#00B4A6]/20 dark:text-[#2DD4BF] border border-[#00837B]/20',
     activePillClass: 'bg-[#00837B] text-white shadow-sm',
     barClass: 'bg-[#00837B]',
-    iconBgClass: 'bg-[#00837B]/12 text-[#00837B] dark:bg-[#00B4A6]/20 dark:text-[#2DD4BF]',
+    iconBgClass: 'bg-[#00837B]/15 text-[#00837B] dark:bg-[#00B4A6]/20 dark:text-[#2DD4BF]',
     Icon: HuntressSvg,
   },
   {
@@ -134,7 +134,7 @@ const BRAND_PRESETS = [
     pillClass: 'bg-[#E01E24]/10 text-[#C8191F] dark:bg-[#E01E24]/20 dark:text-[#FF6B6F] border border-[#E01E24]/20',
     activePillClass: 'bg-[#E01E24] text-white shadow-sm',
     barClass: 'bg-[#E01E24]',
-    iconBgClass: 'bg-[#E01E24]/12 text-[#E01E24] dark:bg-[#E01E24]/25 dark:text-[#FF6B6F]',
+    iconBgClass: 'bg-[#E01E24]/15 text-[#E01E24] dark:bg-[#E01E24]/25 dark:text-[#FF6B6F]',
     Icon: CrowdStrikeSvg,
   },
   {
@@ -145,7 +145,7 @@ const BRAND_PRESETS = [
     pillClass: 'bg-[#6B0AEA]/10 text-[#6B0AEA] dark:bg-[#6B0AEA]/25 dark:text-[#C192FF] border border-[#6B0AEA]/20',
     activePillClass: 'bg-[#6B0AEA] text-white shadow-sm',
     barClass: 'bg-[#6B0AEA]',
-    iconBgClass: 'bg-[#6B0AEA]/12 text-[#6B0AEA] dark:bg-[#6B0AEA]/25 dark:text-[#C192FF]',
+    iconBgClass: 'bg-[#6B0AEA]/15 text-[#6B0AEA] dark:bg-[#6B0AEA]/25 dark:text-[#C192FF]',
     Icon: SentinelOneSvg,
   },
   {
@@ -156,7 +156,7 @@ const BRAND_PRESETS = [
     pillClass: 'bg-[#FA582D]/10 text-[#D8431B] dark:bg-[#FA582D]/20 dark:text-[#FF8C6B] border border-[#FA582D]/20',
     activePillClass: 'bg-[#FA582D] text-white shadow-sm',
     barClass: 'bg-[#FA582D]',
-    iconBgClass: 'bg-[#FA582D]/12 text-[#FA582D] dark:bg-[#FA582D]/20 dark:text-[#FF8C6B]',
+    iconBgClass: 'bg-[#FA582D]/15 text-[#FA582D] dark:bg-[#FA582D]/20 dark:text-[#FF8C6B]',
     Icon: PaloAltoSvg,
   },
   {
@@ -167,7 +167,7 @@ const BRAND_PRESETS = [
     pillClass: 'bg-[#EE3124]/10 text-[#CC2419] dark:bg-[#EE3124]/20 dark:text-[#FF786E] border border-[#EE3124]/20',
     activePillClass: 'bg-[#EE3124] text-white shadow-sm',
     barClass: 'bg-[#EE3124]',
-    iconBgClass: 'bg-[#EE3124]/12 text-[#EE3124] dark:bg-[#EE3124]/20 dark:text-[#FF786E]',
+    iconBgClass: 'bg-[#EE3124]/15 text-[#EE3124] dark:bg-[#EE3124]/20 dark:text-[#FF786E]',
     Icon: FortinetSvg,
   },
   {
@@ -178,7 +178,7 @@ const BRAND_PRESETS = [
     pillClass: 'bg-[#049FD9]/10 text-[#0284B5] dark:bg-[#049FD9]/20 dark:text-[#4CC9F5] border border-[#049FD9]/20',
     activePillClass: 'bg-[#049FD9] text-white shadow-sm',
     barClass: 'bg-[#049FD9]',
-    iconBgClass: 'bg-[#049FD9]/12 text-[#049FD9] dark:bg-[#049FD9]/20 dark:text-[#4CC9F5]',
+    iconBgClass: 'bg-[#049FD9]/15 text-[#049FD9] dark:bg-[#049FD9]/20 dark:text-[#4CC9F5]',
     Icon: CiscoSvg,
   },
   {
@@ -189,7 +189,7 @@ const BRAND_PRESETS = [
     pillClass: 'bg-[#0078D4]/10 text-[#0078D4] dark:bg-[#0078D4]/20 dark:text-[#57B2FF] border border-[#0078D4]/20',
     activePillClass: 'bg-[#0078D4] text-white shadow-sm',
     barClass: 'bg-[#0078D4]',
-    iconBgClass: 'bg-[#0078D4]/12 text-[#0078D4] dark:bg-[#0078D4]/20 dark:text-[#57B2FF]',
+    iconBgClass: 'bg-[#0078D4]/15 text-[#0078D4] dark:bg-[#0078D4]/20 dark:text-[#57B2FF]',
     Icon: MicrosoftSvg,
   },
   {
@@ -200,7 +200,7 @@ const BRAND_PRESETS = [
     pillClass: 'bg-[#005288]/10 text-[#005288] dark:bg-[#005288]/25 dark:text-[#78B9EB] border border-[#005288]/20',
     activePillClass: 'bg-[#005288] text-white shadow-sm',
     barClass: 'bg-[#005288]',
-    iconBgClass: 'bg-[#005288]/12 text-[#005288] dark:bg-[#005288]/25 dark:text-[#78B9EB]',
+    iconBgClass: 'bg-[#005288]/15 text-[#005288] dark:bg-[#005288]/25 dark:text-[#78B9EB]',
     Icon: null,
   },
   {
@@ -211,7 +211,7 @@ const BRAND_PRESETS = [
     pillClass: 'bg-[#2563EB]/10 text-[#2563EB] dark:bg-[#2563EB]/20 dark:text-[#60A5FA] border border-[#2563EB]/20',
     activePillClass: 'bg-[#2563EB] text-white shadow-sm',
     barClass: 'bg-[#2563EB]',
-    iconBgClass: 'bg-[#2563EB]/12 text-[#2563EB] dark:bg-[#2563EB]/20 dark:text-[#60A5FA]',
+    iconBgClass: 'bg-[#2563EB]/15 text-[#2563EB] dark:bg-[#2563EB]/20 dark:text-[#60A5FA]',
     Icon: null,
   },
   {
@@ -222,7 +222,7 @@ const BRAND_PRESETS = [
     pillClass: 'bg-[#0EA5E9]/10 text-[#0284C7] dark:bg-[#0EA5E9]/20 dark:text-[#38BDF8] border border-[#0EA5E9]/20',
     activePillClass: 'bg-[#0EA5E9] text-white shadow-sm',
     barClass: 'bg-[#0EA5E9]',
-    iconBgClass: 'bg-[#0EA5E9]/12 text-[#0284C7] dark:bg-[#0EA5E9]/20 dark:text-[#38BDF8]',
+    iconBgClass: 'bg-[#0EA5E9]/15 text-[#0284C7] dark:bg-[#0EA5E9]/20 dark:text-[#38BDF8]',
     Icon: null,
   },
   {
@@ -233,7 +233,7 @@ const BRAND_PRESETS = [
     pillClass: 'bg-[#EA580C]/10 text-[#C2410C] dark:bg-[#EA580C]/20 dark:text-[#FB923C] border border-[#EA580C]/20',
     activePillClass: 'bg-[#EA580C] text-white shadow-sm',
     barClass: 'bg-[#EA580C]',
-    iconBgClass: 'bg-[#EA580C]/12 text-[#EA580C] dark:bg-[#EA580C]/20 dark:text-[#FB923C]',
+    iconBgClass: 'bg-[#EA580C]/15 text-[#EA580C] dark:bg-[#EA580C]/20 dark:text-[#FB923C]',
     Icon: null,
   },
   {
@@ -244,7 +244,7 @@ const BRAND_PRESETS = [
     pillClass: 'bg-[#10B981]/10 text-[#047857] dark:bg-[#10B981]/20 dark:text-[#34D399] border border-[#10B981]/20',
     activePillClass: 'bg-[#10B981] text-white shadow-sm',
     barClass: 'bg-[#10B981]',
-    iconBgClass: 'bg-[#10B981]/12 text-[#059669] dark:bg-[#10B981]/20 dark:text-[#34D399]',
+    iconBgClass: 'bg-[#10B981]/15 text-[#059669] dark:bg-[#10B981]/20 dark:text-[#34D399]',
     Icon: null,
   },
   {
@@ -255,7 +255,7 @@ const BRAND_PRESETS = [
     pillClass: 'bg-[#D97706]/10 text-[#B45309] dark:bg-[#D97706]/20 dark:text-[#FBBF24] border border-[#D97706]/20',
     activePillClass: 'bg-[#D97706] text-white shadow-sm',
     barClass: 'bg-[#D97706]',
-    iconBgClass: 'bg-[#D97706]/12 text-[#B45309] dark:bg-[#D97706]/20 dark:text-[#FBBF24]',
+    iconBgClass: 'bg-[#D97706]/15 text-[#B45309] dark:bg-[#D97706]/20 dark:text-[#FBBF24]',
     Icon: null,
   },
   {
@@ -266,7 +266,7 @@ const BRAND_PRESETS = [
     pillClass: 'bg-[#6366F1]/10 text-[#4F46E5] dark:bg-[#6366F1]/20 dark:text-[#818CF8] border border-[#6366F1]/20',
     activePillClass: 'bg-[#6366F1] text-white shadow-sm',
     barClass: 'bg-[#6366F1]',
-    iconBgClass: 'bg-[#6366F1]/12 text-[#4F46E5] dark:bg-[#6366F1]/20 dark:text-[#818CF8]',
+    iconBgClass: 'bg-[#6366F1]/15 text-[#4F46E5] dark:bg-[#6366F1]/20 dark:text-[#818CF8]',
     Icon: null,
   },
 ];
@@ -278,7 +278,7 @@ const FALLBACK_BRAND = {
   pillClass: 'bg-[#0071E3]/10 text-[#0071E3] dark:bg-[#0A84FF]/15 dark:text-[#4DA3FF] border border-[#0071E3]/20',
   activePillClass: 'bg-[#0071E3] text-white shadow-sm',
   barClass: 'bg-[#0071E3]',
-  iconBgClass: 'bg-[#0071E3]/12 text-[#0071E3] dark:bg-[#0A84FF]/20 dark:text-[#4DA3FF]',
+  iconBgClass: 'bg-[#0071E3]/15 text-[#0071E3] dark:bg-[#0A84FF]/20 dark:text-[#4DA3FF]',
   Icon: null,
 };
 

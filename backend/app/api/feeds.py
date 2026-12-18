@@ -53,10 +53,18 @@ def _row_to_feed(row: Any, data_dir: Path | None = None) -> RssFeedOut:
 async def list_feeds(
     request: Request,
     category: str = Query(default=""),
+    exclude_category: str = Query(default="", max_length=60),
 ) -> list[RssFeedOut]:
     db = request.app.state.db
-    where_sql = "WHERE f.category = ?" if category.strip() else ""
-    params = (category.strip(),) if category.strip() else ()
+    clauses: list[str] = []
+    params: list[Any] = []
+    if category.strip():
+        clauses.append("f.category = ?")
+        params.append(category.strip())
+    if exclude_category.strip():
+        clauses.append("f.category != ?")
+        params.append(exclude_category.strip())
+    where_sql = ("WHERE " + " AND ".join(clauses)) if clauses else ""
     async with db.connect() as conn:
         cur = await conn.execute(
             f"""
@@ -403,6 +411,7 @@ async def list_feed_items(
     request: Request,
     feed_id: int | None = None,
     category: str = Query(default="", max_length=60),
+    exclude_category: str = Query(default="", max_length=60),
     q: str = Query(default="", max_length=200),
     has_cve: bool = False,
     limit: int = Query(default=50, ge=1, le=200),
@@ -418,6 +427,9 @@ async def list_feed_items(
     if category.strip():
         clauses.append("f.category = ?")
         params.append(category.strip())
+    if exclude_category.strip():
+        clauses.append("f.category != ?")
+        params.append(exclude_category.strip())
     if q.strip():
         like = f"%{q.strip()}%"
         clauses.append("(i.title LIKE ? OR i.summary LIKE ? OR i.cve_ids_json LIKE ?)")

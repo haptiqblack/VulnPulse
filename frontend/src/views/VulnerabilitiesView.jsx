@@ -1,16 +1,93 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { apiFetch, formatDate, safeUrl, severityClasses } from '../api';
-import { SearchIcon } from '../components/Icons';
+import { CheckIcon, ChevronDownIcon, ChevronUpIcon, CopyIcon, DownloadIcon, SearchIcon } from '../components/Icons';
 import { Select } from '../components/Select';
+
+const DEFAULT_SORT_DIRS = {
+  recent: 'desc',
+  cve_id: 'desc',
+  vendor: 'asc',
+  cvss: 'desc',
+  epss: 'desc',
+  rules: 'desc',
+  status: 'asc',
+  kev_due: 'asc',
+  trending: 'desc',
+};
+
+const VALID_LIMITS = new Set([25, 50, 100]);
+
+function loadSavedSort() {
+  try {
+    const rawSort = localStorage.getItem('vp_vuln_sort') || 'recent';
+    const sort = Object.prototype.hasOwnProperty.call(DEFAULT_SORT_DIRS, rawSort) ? rawSort : 'recent';
+    const rawDir = localStorage.getItem('vp_vuln_sort_dir');
+    const dir = rawDir === 'asc' || rawDir === 'desc' ? rawDir : DEFAULT_SORT_DIRS[sort];
+    return { sort, dir };
+  } catch {
+    return { sort: 'recent', dir: 'desc' };
+  }
+}
+
+function saveUserSort(sort, dir) {
+  try {
+    localStorage.setItem('vp_vuln_sort', sort);
+    localStorage.setItem('vp_vuln_sort_dir', dir);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function loadSavedLimit() {
+  try {
+    const n = Number(localStorage.getItem('vp_vuln_limit'));
+    return VALID_LIMITS.has(n) ? n : 50;
+  } catch {
+    return 50;
+  }
+}
+
+function getKevDueBadge(v) {
+  if (!v.is_kev || !v.kev_due_date) return null;
+  const parts = String(v.kev_due_date).split('-').map(Number);
+  if (parts.length !== 3 || parts.some((p) => Number.isNaN(p))) {
+    return {
+      label: `Due ${v.kev_due_date}`,
+      cls: 'bg-black/[0.05] dark:bg-white/[0.07] text-black/60 dark:text-white/60',
+    };
+  }
+  const due = new Date(parts[0], parts[1] - 1, parts[2]);
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const diffDays = Math.round((due.getTime() - today.getTime()) / 86400000);
+  const st = (v.status || '').toLowerCase();
+  const active = st !== 'resolved' && st !== 'ignored';
+  if (active && diffDays < 0) {
+    return {
+      label: `Overdue · ${v.kev_due_date}`,
+      cls: 'bg-red-500/15 text-red-700 dark:text-red-300 border border-red-500/25',
+    };
+  }
+  if (active && diffDays <= 7) {
+    return {
+      label: diffDays === 0 ? 'Due today' : `Due in ${diffDays}d`,
+      cls: 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/25',
+    };
+  }
+  return {
+    label: `Due ${v.kev_due_date}`,
+    cls: 'bg-black/[0.05] dark:bg-white/[0.07] text-black/60 dark:text-white/60',
+  };
+}
 
 function vulnStatusClasses(status) {
   switch ((status || '').toLowerCase()) {
     case 'open':
-      return 'bg-[#0071E3]/12 text-[#0071E3] dark:text-[#60A5FA]';
+      return 'bg-[#0071E3]/15 text-[#0071E3] dark:text-[#60A5FA]';
     case 'acknowledged':
-      return 'bg-amber-500/12 text-amber-800 dark:text-amber-300';
+      return 'bg-amber-500/15 text-amber-800 dark:text-amber-300';
     case 'resolved':
-      return 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300';
+      return 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300';
     case 'ignored':
       return 'bg-black/[0.06] dark:bg-white/[0.08] text-black/55 dark:text-white/55';
     default:
@@ -46,9 +123,14 @@ export function VulnerabilitiesView({
   const [minCvss, setMinCvss] = useState('');
   const [minBlogMentions, setMinBlogMentions] = useState('');
   const [severity, setSeverity] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
   const [psaFilter, setPsaFilter] = useState('');
-  const [sort, setSort] = useState('recent');
+  const [sort, setSort] = useState(() => loadSavedSort().sort);
+  const [sortDir, setSortDir] = useState(() => loadSavedSort().dir);
+  const [limit, setLimit] = useState(() => loadSavedLimit());
   const [offset, setOffset] = useState(0);
+  const [copiedCve, setCopiedCve] = useState('');
+  const copyTimerRef = useRef(null);
   const [localRefresh, setLocalRefresh] = useState(0);
   const [showBaseline, setShowBaseline] = useState(false);
   const [baselineDays, setBaselineDays] = useState(90);
@@ -56,7 +138,10 @@ export function VulnerabilitiesView({
   const [baselineTarget, setBaselineTarget] = useState('resolved');
   const [baselinePreview, setBaselinePreview] = useState(null);
   const [baselineBusy, setBaselineBusy] = useState(false);
-  const limit = 50;
+
+  useEffect(() => () => {
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+  }, []);
 
   useEffect(() => {
     setQuery(initialQuery);
@@ -68,7 +153,9 @@ export function VulnerabilitiesView({
     setActivePreset('');
     setOffset(0);
     if (initialFilters.reset) {
+      const saved = loadSavedSort();
       setSegment('open');
+      setStatusFilter('');
       setKevOnly(false);
       setRansomwareOnly(false);
       setMinCvss('');
@@ -76,16 +163,90 @@ export function VulnerabilitiesView({
       setSeverity('');
       setPsaFilter('');
       setQuery('');
-      setSort('recent');
+      setSort(saved.sort);
+      setSortDir(saved.dir);
     }
     if (initialFilters.severity !== undefined) setSeverity(initialFilters.severity);
+    if (initialFilters.status !== undefined) setStatusFilter(initialFilters.status);
     if (initialFilters.kevOnly !== undefined) setKevOnly(Boolean(initialFilters.kevOnly));
     if (initialFilters.segment !== undefined) setSegment(initialFilters.segment);
     if (initialFilters.psaFilter !== undefined) setPsaFilter(initialFilters.psaFilter);
     if (initialFilters.query !== undefined) setQuery(initialFilters.query);
     if (initialFilters.minBlogMentions !== undefined) setMinBlogMentions(initialFilters.minBlogMentions);
-    if (initialFilters.sort !== undefined) setSort(initialFilters.sort);
+    if (initialFilters.sort !== undefined) {
+      const s = Object.prototype.hasOwnProperty.call(DEFAULT_SORT_DIRS, initialFilters.sort)
+        ? initialFilters.sort
+        : 'recent';
+      setSort(s);
+      setSortDir(
+        initialFilters.sortDir === 'asc' || initialFilters.sortDir === 'desc'
+          ? initialFilters.sortDir
+          : DEFAULT_SORT_DIRS[s],
+      );
+    }
   }, [initialFilters]);
+
+  function handleColumnSort(colKey) {
+    const nextDir = sort === colKey ? (sortDir === 'desc' ? 'asc' : 'desc') : (DEFAULT_SORT_DIRS[colKey] || 'desc');
+    setSort(colKey);
+    setSortDir(nextDir);
+    setOffset(0);
+    saveUserSort(colKey, nextDir);
+  }
+
+  function handleManualSortChange(val) {
+    const nextSort = Object.prototype.hasOwnProperty.call(DEFAULT_SORT_DIRS, val) ? val : 'recent';
+    const nextDir = DEFAULT_SORT_DIRS[nextSort];
+    setSort(nextSort);
+    setSortDir(nextDir);
+    setOffset(0);
+    saveUserSort(nextSort, nextDir);
+  }
+
+  function handleStatusFilterChange(val) {
+    setActivePreset('');
+    setOffset(0);
+    if (segment === 'open') {
+      if (val === 'open') {
+        setStatusFilter('');
+      } else if (val === 'catalog') {
+        setSegment('all');
+        setStatusFilter('catalog');
+      } else {
+        setSegment('matched');
+        setStatusFilter(val);
+      }
+      return;
+    }
+    setStatusFilter(val);
+  }
+
+  function handleLimitChange(val) {
+    const next = Number(val);
+    if (!VALID_LIMITS.has(next)) return;
+    setLimit(next);
+    setOffset(0);
+    try {
+      localStorage.setItem('vp_vuln_limit', String(next));
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  function copyCveId(e, cveId) {
+    e.stopPropagation();
+    const done = () => {
+      setCopiedCve(cveId);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopiedCve(''), 1500);
+      onToast?.(`Copied ${cveId}`);
+    };
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(cveId).then(done).catch(() => onToast?.('Could not copy CVE ID.', 'error'));
+    } else {
+      onToast?.('Clipboard unavailable.', 'error');
+    }
+  }
 
   function toggleKevOnly() {
     const next = !kevOnly;
@@ -107,6 +268,7 @@ export function VulnerabilitiesView({
     setActivePreset(presetId);
     setOffset(0);
     setSeverity('');
+    setStatusFilter('');
     setRansomwareOnly(false);
     setMinCvss('');
     setMinBlogMentions('');
@@ -117,27 +279,33 @@ export function VulnerabilitiesView({
       setKevOnly(true);
       setSeverity('CRITICAL');
       setSort('kev_due');
+      setSortDir(DEFAULT_SORT_DIRS.kev_due);
     } else if (presetId === 'ransomware_kev') {
       setSegment('open');
       setKevOnly(true);
       setRansomwareOnly(true);
       setSort('kev_due');
+      setSortDir(DEFAULT_SORT_DIRS.kev_due);
     } else if (presetId === 'unticketed_kev') {
       setSegment('open');
       setKevOnly(true);
       setPsaFilter('unlinked');
       setSort('cvss');
+      setSortDir(DEFAULT_SORT_DIRS.cvss);
     } else if (presetId === 'trending_blogs') {
       setSegment('all');
       setKevOnly(false);
       setMinBlogMentions('1');
       setSort('trending');
+      setSortDir(DEFAULT_SORT_DIRS.trending);
     }
   }
 
   function clearAllFilters() {
+    const saved = loadSavedSort();
     setActivePreset('');
     setSegment('open');
+    setStatusFilter('');
     setKevOnly(false);
     setRansomwareOnly(false);
     setMinCvss('');
@@ -145,7 +313,8 @@ export function VulnerabilitiesView({
     setSeverity('');
     setPsaFilter('');
     setQuery('');
-    setSort('recent');
+    setSort(saved.sort);
+    setSortDir(saved.dir);
     setOffset(0);
     try {
       localStorage.setItem('vp_kev_only', 'false');
@@ -204,25 +373,28 @@ export function VulnerabilitiesView({
     }
   }
 
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    const params = new URLSearchParams({
-      limit: String(limit),
-      offset: String(offset),
-      sort,
-    });
+  const effectiveStatus = segment === 'open' ? 'open' : statusFilter;
+
+  function buildFilterParams() {
+    const params = new URLSearchParams({ sort, sort_dir: sortDir });
     if (query.trim()) params.set('q', query.trim());
     if (segment === 'matched') params.set('matched_only', 'true');
     if (kevOnly) params.set('kev_only', 'true');
-    if (segment === 'open') {
-      params.set('status', 'open');
-    }
+    if (effectiveStatus) params.set('status', effectiveStatus);
     if (ransomwareOnly) params.set('ransomware_only', 'true');
     if (minCvss) params.set('min_cvss', minCvss);
     if (minBlogMentions) params.set('min_blog_mentions', minBlogMentions);
     if (severity) params.set('severity', severity);
     if (psaFilter) params.set('psa', psaFilter);
+    return params;
+  }
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    const params = buildFilterParams();
+    params.set('limit', String(limit));
+    params.set('offset', String(offset));
 
     apiFetch(`/api/vulnerabilities?${params.toString()}`)
       .then((res) => {
@@ -243,7 +415,7 @@ export function VulnerabilitiesView({
     return () => {
       active = false;
     };
-  }, [query, segment, kevOnly, ransomwareOnly, minCvss, minBlogMentions, severity, psaFilter, sort, offset, refreshKey, localRefresh]);
+  }, [query, segment, kevOnly, ransomwareOnly, minCvss, minBlogMentions, severity, effectiveStatus, psaFilter, sort, sortDir, limit, offset, refreshKey, localRefresh]);
 
   const segments = [
     { id: 'open', label: 'Open Queue' },
@@ -258,8 +430,20 @@ export function VulnerabilitiesView({
     { id: 'trending_blogs', label: 'Trending in Blogs' },
   ];
 
+  const columns = [
+    { key: 'cve_id', label: 'CVE ID' },
+    { key: 'vendor', label: 'Vendor / Product' },
+    { key: 'cvss', label: 'CVSS' },
+    { key: 'epss', label: 'EPSS' },
+    { key: 'rules', label: 'Rules' },
+    { key: 'status', label: 'Status' },
+    { key: 'recent', label: 'Updated' },
+  ];
+
+  const exportUrl = `/api/vulnerabilities/export?${buildFilterParams().toString()}`;
+
   const hasFilters = Boolean(
-    activePreset || segment !== 'open' || kevOnly || ransomwareOnly || minCvss || minBlogMentions || severity || psaFilter || query.trim(),
+    activePreset || segment !== 'open' || statusFilter || kevOnly || ransomwareOnly || minCvss || minBlogMentions || severity || psaFilter || query.trim(),
   );
 
   return (
@@ -274,6 +458,7 @@ export function VulnerabilitiesView({
                   type="button"
                   onClick={() => {
                     setSegment(s.id);
+                    if (s.id === 'open') setStatusFilter('');
                     setActivePreset('');
                     setOffset(0);
                   }}
@@ -294,7 +479,7 @@ export function VulnerabilitiesView({
               aria-pressed={kevOnly}
               class={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-medium border transition ${
                 kevOnly
-                  ? 'bg-red-600/12 border-red-600/35 text-red-700 dark:text-red-300'
+                  ? 'bg-red-600/15 border-red-600/35 text-red-700 dark:text-red-300'
                   : 'bg-black/[0.03] dark:bg-white/[0.04] border-black/[0.08] dark:border-white/[0.08] text-black/65 dark:text-white/70 hover:bg-black/[0.06]'
               }`}
             >
@@ -341,6 +526,22 @@ export function VulnerabilitiesView({
             <Select
               compact
               className="w-36"
+              value={effectiveStatus}
+              ariaLabel="Filter by status"
+              onChange={handleStatusFilterChange}
+              options={[
+                { value: '', label: 'All Statuses' },
+                { value: 'open', label: 'Open' },
+                { value: 'acknowledged', label: 'Acknowledged' },
+                { value: 'resolved', label: 'Resolved' },
+                { value: 'ignored', label: 'Ignored' },
+                { value: 'catalog', label: 'Catalog' },
+              ]}
+            />
+
+            <Select
+              compact
+              className="w-36"
               value={psaFilter}
               ariaLabel="Filter by ConnectWise ticket"
               onChange={(val) => {
@@ -358,19 +559,20 @@ export function VulnerabilitiesView({
 
             <Select
               compact
-              className="w-44"
+              className="w-48"
               value={sort}
               ariaLabel="Sort vulnerabilities"
-              onChange={(val) => {
-                setSort(val);
-                setOffset(0);
-              }}
+              onChange={handleManualSortChange}
               options={[
                 { value: 'recent', label: 'Sort: Most Recent' },
                 { value: 'cvss', label: 'Sort: Highest CVSS' },
                 { value: 'epss', label: 'Sort: Highest EPSS' },
                 { value: 'kev_due', label: 'Sort: KEV Due Date' },
                 { value: 'trending', label: 'Sort: Trending in Blogs' },
+                { value: 'cve_id', label: 'Sort: CVE ID' },
+                { value: 'vendor', label: 'Sort: Vendor / Product' },
+                { value: 'rules', label: 'Sort: Matched Rules' },
+                { value: 'status', label: 'Sort: Status' },
               ]}
             />
           </div>
@@ -392,16 +594,23 @@ export function VulnerabilitiesView({
               {p.label}
             </button>
           ))}
-          <div class="ml-auto flex items-center gap-3">
+          <div class="ml-auto flex items-center gap-2">
             {hasFilters && (
               <button
                 type="button"
                 onClick={clearAllFilters}
-                class="text-[11px] text-[#0071E3] hover:underline"
+                class="text-[11px] text-[#0071E3] hover:underline mr-1"
               >
                 Reset filters
               </button>
             )}
+            <a
+              href={exportUrl}
+              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium border border-black/[0.08] dark:border-white/[0.1] text-black/65 dark:text-white/70 hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition"
+            >
+              <DownloadIcon className="w-3 h-3" />
+              <span>Export CSV</span>
+            </a>
             {canEdit && (
               <button
                 type="button"
@@ -483,26 +692,47 @@ export function VulnerabilitiesView({
           <table class="w-full text-left border-collapse text-xs">
             <thead>
               <tr class="border-b border-black/[0.06] dark:border-white/[0.08] text-black/50 dark:text-white/50">
-                <th class="py-3 px-4 font-medium">CVE ID</th>
-                <th class="py-3 px-4 font-medium">Vendor / Product</th>
-                <th class="py-3 px-4 font-medium">CVSS</th>
-                <th class="py-3 px-4 font-medium">EPSS</th>
-                <th class="py-3 px-4 font-medium">Rules</th>
-                <th class="py-3 px-4 font-medium">Status</th>
-                <th class="py-3 px-4 font-medium">Updated</th>
+                {columns.map((col) => {
+                  const active = sort === col.key;
+                  const ariaSort = active ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none';
+                  return (
+                    <th key={col.key} class="py-2.5 px-4 xl:px-5 font-medium" aria-sort={ariaSort}>
+                      <button
+                        type="button"
+                        onClick={() => handleColumnSort(col.key)}
+                        class={`group inline-flex items-center gap-1 rounded px-1 -mx-1 py-0.5 transition select-none ${
+                          active
+                            ? 'text-[#0071E3] dark:text-[#60A5FA] font-semibold'
+                            : 'hover:text-black dark:hover:text-white'
+                        }`}
+                      >
+                        <span>{col.label}</span>
+                        {active ? (
+                          sortDir === 'asc' ? (
+                            <ChevronUpIcon className="w-3.5 h-3.5 shrink-0" />
+                          ) : (
+                            <ChevronDownIcon className="w-3.5 h-3.5 shrink-0" />
+                          )
+                        ) : (
+                          <ChevronDownIcon className="w-3 h-3 shrink-0 opacity-0 group-hover:opacity-45 transition-opacity" />
+                        )}
+                      </button>
+                    </th>
+                  );
+                })}
               </tr>
             </thead>
             <tbody class="divide-y divide-black/[0.05] dark:divide-white/[0.06]">
               {loading &&
                 [0, 1, 2, 3, 4, 5].map((i) => (
                   <tr key={`skel-${i}`}>
-                    <td class="py-3.5 px-4"><div class="vp-skeleton h-4 w-28" /></td>
-                    <td class="py-3.5 px-4"><div class="vp-skeleton h-4 w-48" /></td>
-                    <td class="py-3.5 px-4"><div class="vp-skeleton h-5 w-20 rounded-full" /></td>
-                    <td class="py-3.5 px-4"><div class="vp-skeleton h-4 w-12" /></td>
-                    <td class="py-3.5 px-4"><div class="vp-skeleton h-5 w-24 rounded-full" /></td>
-                    <td class="py-3.5 px-4"><div class="vp-skeleton h-4 w-16" /></td>
-                    <td class="py-3.5 px-4"><div class="vp-skeleton h-4 w-24" /></td>
+                    <td class="py-3.5 px-4 xl:px-5"><div class="vp-skeleton h-4 w-28" /></td>
+                    <td class="py-3.5 px-4 xl:px-5"><div class="vp-skeleton h-4 w-48" /></td>
+                    <td class="py-3.5 px-4 xl:px-5"><div class="vp-skeleton h-5 w-20 rounded-full" /></td>
+                    <td class="py-3.5 px-4 xl:px-5"><div class="vp-skeleton h-4 w-12" /></td>
+                    <td class="py-3.5 px-4 xl:px-5"><div class="vp-skeleton h-5 w-24 rounded-full" /></td>
+                    <td class="py-3.5 px-4 xl:px-5"><div class="vp-skeleton h-4 w-16" /></td>
+                    <td class="py-3.5 px-4 xl:px-5"><div class="vp-skeleton h-4 w-24" /></td>
                   </tr>
                 ))}
               {!loading && items.length === 0 && (
@@ -529,15 +759,31 @@ export function VulnerabilitiesView({
                 </tr>
               )}
               {!loading &&
-                items.map((v) => (
+                items.map((v) => {
+                  const dueBadge = getKevDueBadge(v);
+                  const isCopied = copiedCve === v.cve_id;
+                  return (
                   <tr
                     key={v.cve_id}
                     onClick={() => onSelectCve(v.cve_id)}
-                    class="cursor-pointer hover:bg-black/[0.025] dark:hover:bg-white/[0.03] transition"
+                    class="group cursor-pointer hover:bg-black/[0.025] dark:hover:bg-white/[0.03] transition"
                   >
-                    <td class="py-3 px-4 whitespace-nowrap">
+                    <td class="py-3 px-4 xl:px-5 whitespace-nowrap">
                       <div class="flex items-center flex-wrap gap-1.5">
                         <span class="font-mono font-semibold text-[#0071E3]">{v.cve_id}</span>
+                        <button
+                          type="button"
+                          onClick={(e) => copyCveId(e, v.cve_id)}
+                          title={isCopied ? 'Copied!' : `Copy ${v.cve_id}`}
+                          aria-label={`Copy ${v.cve_id}`}
+                          class={`p-0.5 rounded transition ${
+                            isCopied
+                              ? 'text-emerald-600 dark:text-emerald-400 opacity-100'
+                              : 'text-black/45 dark:text-white/45 hover:text-[#0071E3] opacity-40 group-hover:opacity-100 focus:opacity-100'
+                          }`}
+                        >
+                          {isCopied ? <CheckIcon className="w-3.5 h-3.5" /> : <CopyIcon className="w-3 h-3" />}
+                        </button>
                         {v.is_kev && <span class="vp-badge bg-red-600 text-white">KEV</span>}
                         {v.blog_source_count >= 2 && (
                           <span
@@ -556,22 +802,38 @@ export function VulnerabilitiesView({
                           </span>
                         )}
                       </div>
+                      {dueBadge && (
+                        <div class="mt-1">
+                          <span class={`vp-badge text-[10px] ${dueBadge.cls}`}>{dueBadge.label}</span>
+                        </div>
+                      )}
                     </td>
-                    <td class="py-3 px-4 max-w-xs">
-                      <div class="font-medium truncate">
-                        {v.vendor || v.product ? `${v.vendor} ${v.product}`.trim() : v.title}
-                      </div>
-                      <div class="text-[11px] text-black/50 dark:text-white/50 truncate">{v.title}</div>
+                    <td class="py-3 px-4 xl:px-5 max-w-md xl:max-w-xl 2xl:max-w-2xl">
+                      {v.vendor || v.product ? (
+                        <>
+                          <div class="font-medium truncate">{`${v.vendor} ${v.product}`.trim()}</div>
+                          <div class="text-[11px] text-black/50 dark:text-white/50 truncate">{v.title}</div>
+                        </>
+                      ) : (
+                        <>
+                          <div class="text-[10px] font-mono uppercase tracking-wide text-black/45 dark:text-white/45 mb-0.5">
+                            Pending NVD CPE
+                          </div>
+                          <div class="text-xs text-black/80 dark:text-white/85 leading-snug line-clamp-2">
+                            {v.description || v.title}
+                          </div>
+                        </>
+                      )}
                     </td>
-                    <td class="py-3 px-4 whitespace-nowrap">
+                    <td class="py-3 px-4 xl:px-5 whitespace-nowrap">
                       <span class={`vp-badge ${severityClasses(v.severity)}`}>
                         {v.cvss_score !== null ? `${v.cvss_score.toFixed(1)} ${v.severity}` : v.severity}
                       </span>
                     </td>
-                    <td class="py-3 px-4 whitespace-nowrap font-mono">
+                    <td class="py-3 px-4 xl:px-5 whitespace-nowrap font-mono">
                       {v.epss_score !== null ? `${(v.epss_score * 100).toFixed(1)}%` : '—'}
                     </td>
-                    <td class="py-3 px-4">
+                    <td class="py-3 px-4 xl:px-5 min-w-[160px]">
                       {v.matched_rules?.length > 0 ? (
                         <div class="flex flex-wrap gap-1">
                           {v.matched_rules.slice(0, 2).map((r) => (
@@ -584,7 +846,7 @@ export function VulnerabilitiesView({
                         <span class="text-black/35 dark:text-white/35">—</span>
                       )}
                     </td>
-                    <td class="py-3 px-4">
+                    <td class="py-3 px-4 xl:px-5 min-w-[140px]">
                       <div class="flex flex-wrap items-center gap-1.5">
                         <span class={`vp-badge capitalize ${vulnStatusClasses(v.status)}`}>{v.status}</span>
                         {v.psa_tickets?.map((t) => {
@@ -618,19 +880,37 @@ export function VulnerabilitiesView({
                         })}
                       </div>
                     </td>
-                    <td class="py-3 px-4 whitespace-nowrap text-black/50 dark:text-white/50">
+                    <td class="py-3 px-4 xl:px-5 whitespace-nowrap text-black/50 dark:text-white/50">
                       {formatDate(v.last_modified_at || v.updated_at)}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
             </tbody>
           </table>
         </div>
 
-        <div class="px-4 py-3 border-t border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between text-xs text-black/55 dark:text-white/55">
-          <span>
-            Showing {total === 0 ? 0 : offset + 1}–{Math.min(offset + limit, total)} of {total}
-          </span>
+        <div class="px-4 xl:px-5 py-3 border-t border-black/[0.06] dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-3 text-xs text-black/55 dark:text-white/55">
+          <div class="flex flex-wrap items-center gap-3">
+            <span>
+              Showing {total === 0 ? 0 : offset + 1}–{Math.min(offset + limit, total)} of {total}
+            </span>
+            <div class="flex items-center gap-1.5">
+              <span>Rows:</span>
+              <Select
+                compact
+                className="w-20"
+                value={String(limit)}
+                ariaLabel="Rows per page"
+                onChange={handleLimitChange}
+                options={[
+                  { value: '25', label: '25' },
+                  { value: '50', label: '50' },
+                  { value: '100', label: '100' },
+                ]}
+              />
+            </div>
+          </div>
           <div class="flex gap-2">
             <button
               type="button"

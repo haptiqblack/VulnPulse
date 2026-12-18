@@ -444,7 +444,7 @@ export function VulnDetailDrawer({ cveId, authStatus = null, onClose, onStatusUp
                           <div class="flex items-center gap-1.5 flex-wrap">
                             <span class="font-medium truncate">{org.org_name}</span>
                             {org.is_internal && (
-                              <span class="vp-badge bg-amber-500/12 text-amber-700 dark:text-amber-300">
+                              <span class="vp-badge bg-amber-500/15 text-amber-700 dark:text-amber-300">
                                 Internal
                               </span>
                             )}

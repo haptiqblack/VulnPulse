@@ -6,11 +6,9 @@ import { Sidebar } from './components/Sidebar';
 import { Toast } from './components/Toast';
 import { Topbar } from './components/Topbar';
 import { VulnDetailDrawer } from './components/VulnDetailDrawer';
-import { ChannelsView } from './views/ChannelsView';
 import { BlogsView } from './views/BlogsView';
 import { DashboardView } from './views/DashboardView';
 import { FeedsView } from './views/FeedsView';
-import { IntegrationsView } from './views/IntegrationsView';
 import { LoginView } from './views/LoginView';
 import { ProfileView } from './views/ProfileView';
 import { SettingsView } from './views/SettingsView';
@@ -23,21 +21,34 @@ const TAB_PATHS = {
   watchlist: '/watchlist',
   blogs: '/blogs',
   feeds: '/feeds',
-  channels: '/channels',
-  integrations: '/integrations',
   settings: '/settings',
   profile: '/profile',
 };
 
-function tabFromPath(pathname = '/') {
+const SETTINGS_TABS = new Set(['general', 'notifications', 'integrations', 'users', 'backups', 'audit']);
+
+function parseRoute(pathname = '/') {
   const clean = pathname.replace(/\/+$/, '') || '/';
+  if (clean === '/channels') {
+    return { tab: 'settings', settingsTab: 'notifications' };
+  }
+  if (clean === '/integrations') {
+    return { tab: 'settings', settingsTab: 'integrations' };
+  }
+  if (clean === '/settings') {
+    return { tab: 'settings', settingsTab: '' };
+  }
+  if (clean.startsWith('/settings/')) {
+    const sub = clean.slice('/settings/'.length);
+    return { tab: 'settings', settingsTab: SETTINGS_TABS.has(sub) ? sub : '' };
+  }
   const match = Object.entries(TAB_PATHS).find(([, path]) => path === clean);
-  return match ? match[0] : 'dashboard';
+  return { tab: match ? match[0] : 'dashboard', settingsTab: '' };
 }
 
 export function App() {
   const [authStatus, setAuthStatus] = useState(null);
-  const [activeTab, setActiveTab] = useState(() => tabFromPath(window.location.pathname));
+  const [activeTab, setActiveTab] = useState(() => parseRoute(window.location.pathname).tab);
   const [darkMode, setDarkMode] = useState(() => document.documentElement.classList.contains('dark'));
   const [animatedBg, setAnimatedBg] = useState(() => {
     try {
@@ -55,7 +66,7 @@ export function App() {
   const [globalSearch, setGlobalSearch] = useState('');
   const [vulnFilters, setVulnFilters] = useState(null);
   const [channelsRouteState, setChannelsRouteState] = useState(null);
-  const [settingsSubTab, setSettingsSubTab] = useState('');
+  const [settingsSubTab, setSettingsSubTab] = useState(() => parseRoute(window.location.pathname).settingsTab);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [seeding, setSeeding] = useState(false);
@@ -85,34 +96,65 @@ export function App() {
   }
 
   function navigateTo(tabId, filterPreset = null) {
-    const validTab = TAB_PATHS[tabId] ? tabId : 'dashboard';
+    let targetTab = tabId;
+    let mergedPreset = filterPreset ? { ...filterPreset } : null;
+    if (tabId === 'channels') {
+      targetTab = 'settings';
+      mergedPreset = { ...(mergedPreset || {}), settingsTab: 'notifications' };
+    } else if (tabId === 'integrations') {
+      targetTab = 'settings';
+      mergedPreset = { ...(mergedPreset || {}), settingsTab: 'integrations' };
+    }
+
+    const validTab = TAB_PATHS[targetTab] ? targetTab : 'dashboard';
     setActiveTab(validTab);
-    if (filterPreset) {
-      if (filterPreset.settingsTab !== undefined) {
-        setSettingsSubTab(filterPreset.settingsTab);
-      }
-      if (filterPreset.reset) {
-        setGlobalSearch(filterPreset.query !== undefined ? filterPreset.query : '');
-      } else if (filterPreset.query !== undefined) {
-        setGlobalSearch(filterPreset.query);
+
+    let targetPath = TAB_PATHS[validTab];
+    if (mergedPreset) {
+      if (mergedPreset.reset) {
+        setGlobalSearch(mergedPreset.query !== undefined ? mergedPreset.query : '');
+      } else if (mergedPreset.query !== undefined) {
+        setGlobalSearch(mergedPreset.query);
       }
       if (validTab === 'vulnerabilities') {
-        setVulnFilters({ ...filterPreset, nonce: Date.now() });
-      } else if (validTab === 'channels' && (filterPreset.channelsTab !== undefined || filterPreset.channelsStatus !== undefined)) {
-        setChannelsRouteState({
-          tab: filterPreset.channelsTab || 'history',
-          status: filterPreset.channelsStatus || '',
-          nonce: Date.now(),
-        });
+        setVulnFilters({ ...mergedPreset, nonce: Date.now() });
       }
     } else if (validTab === 'vulnerabilities') {
       setVulnFilters(null);
-    } else if (validTab === 'channels') {
-      setChannelsRouteState(null);
-    } else if (validTab === 'settings') {
-      setSettingsSubTab('');
     }
-    const targetPath = TAB_PATHS[validTab];
+
+    if (validTab === 'settings') {
+      const role = String(authStatus?.role || 'admin').toLowerCase();
+      const adminUser = role === 'admin';
+      const requestedSub =
+        mergedPreset?.settingsTab && SETTINGS_TABS.has(mergedPreset.settingsTab) ? mergedPreset.settingsTab : '';
+      const nextSub = !adminUser ? 'notifications' : requestedSub || 'general';
+      setSettingsSubTab(nextSub);
+      if (
+        mergedPreset &&
+        (mergedPreset.channelsTab !== undefined || mergedPreset.channelsStatus !== undefined)
+      ) {
+        setChannelsRouteState({
+          tab: mergedPreset.channelsTab || 'history',
+          status: mergedPreset.channelsStatus || '',
+          nonce: Date.now(),
+        });
+      } else if (nextSub === 'notifications') {
+        setChannelsRouteState(null);
+      }
+      targetPath = `/settings/${nextSub}`;
+    }
+
+    const nextUrl = `${targetPath}${window.location.search || ''}`;
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({}, '', nextUrl);
+    }
+  }
+
+  function handleSettingsTabChange(nextSub) {
+    const validSub = SETTINGS_TABS.has(nextSub) ? nextSub : 'general';
+    setSettingsSubTab(validSub);
+    const targetPath = `/settings/${validSub}`;
     const nextUrl = `${targetPath}${window.location.search || ''}`;
     if (window.location.pathname !== targetPath) {
       window.history.pushState({}, '', nextUrl);
@@ -121,7 +163,9 @@ export function App() {
 
   useEffect(() => {
     function onPopState() {
-      setActiveTab(tabFromPath(window.location.pathname));
+      const parsed = parseRoute(window.location.pathname);
+      setActiveTab(parsed.tab);
+      setSettingsSubTab(parsed.settingsTab);
       const params = new URLSearchParams(window.location.search);
       setSelectedCve(params.get('cve') || '');
     }
@@ -168,7 +212,12 @@ export function App() {
   const mustChangePassword = Boolean(isAuthed && authStatus?.must_change_password);
   const userRole = String(authStatus?.role || 'admin').toLowerCase();
   const isAdmin = userRole === 'admin';
-  const effectiveTab = !isAdmin && (activeTab === 'integrations' || activeTab === 'settings') ? 'dashboard' : activeTab;
+  const effectiveTab = activeTab;
+  const effectiveSettingsTab = !isAdmin
+    ? 'notifications'
+    : SETTINGS_TABS.has(settingsSubTab)
+    ? settingsSubTab
+    : 'general';
 
   useEffect(() => {
     if (!isAuthed || mustChangePassword) return undefined;
@@ -401,6 +450,7 @@ export function App() {
         <div class="flex-1 min-w-0 flex flex-col">
           <Topbar
             activeTab={effectiveTab}
+            settingsSubTab={effectiveSettingsTab}
             darkMode={darkMode}
             onToggleTheme={toggleTheme}
             onSyncAll={handleSyncAll}
@@ -414,7 +464,7 @@ export function App() {
             onQuickFilter={(preset) => navigateTo('vulnerabilities', preset)}
           />
 
-          <main class="flex-1 p-5 md:p-8 max-w-7xl w-full mx-auto">
+          <main class="flex-1 p-5 md:px-7 md:py-7 xl:px-8 max-w-[1680px] w-full mx-auto">
             <div key={effectiveTab} class="vp-page-enter">
               {effectiveTab === 'dashboard' && (
                 <DashboardView
@@ -461,32 +511,23 @@ export function App() {
             <FeedsView authStatus={authStatus} onToast={showToast} onSelectCve={setSelectedCve} refreshKey={refreshKey} />
           )}
 
-          {effectiveTab === 'channels' && (
-            <ChannelsView
-              authStatus={authStatus}
-              initialRoute={channelsRouteState}
-              onToast={showToast}
-              onChanged={refreshOverview}
-            />
-          )}
-
-          {effectiveTab === 'integrations' && isAdmin && (
-            <IntegrationsView stats={stats} onToast={showToast} onChanged={refreshOverview} />
-          )}
-
-          {effectiveTab === 'settings' && isAdmin && (
+          {effectiveTab === 'settings' && (
             <SettingsView
               health={health}
               stats={stats}
               authStatus={authStatus}
-              initialTab={settingsSubTab}
+              initialTab={effectiveSettingsTab}
+              onTabChange={handleSettingsTabChange}
+              channelsRouteState={channelsRouteState}
               animatedBg={animatedBg}
               onToggleAnimatedBg={toggleAnimatedBg}
               onToast={showToast}
               onSeedKev={handleSeedKev}
               seeding={seeding}
               onRefreshHealth={refreshOverview}
+              onChanged={refreshOverview}
               onAuthUpdated={checkAuthStatus}
+              onOpenProfile={() => navigateTo('profile')}
             />
           )}
 
@@ -514,6 +555,7 @@ export function App() {
 
       <CommandPalette
         open={paletteOpen}
+        authStatus={authStatus}
         onClose={() => setPaletteOpen(false)}
         onNavigate={navigateTo}
         onSelectCve={setSelectedCve}

@@ -8,13 +8,20 @@ const TITLES = {
   watchlist: 'Watchlist Rules',
   blogs: 'Vendor Blogs',
   feeds: 'Security Feeds',
-  channels: 'Notifications',
-  integrations: 'Integrations',
   settings: 'Settings',
   profile: 'My Profile',
 };
 
-function getContextCount(activeTab, stats) {
+const SETTINGS_SUB_TITLES = {
+  general: 'General & Polling',
+  notifications: 'Notifications',
+  integrations: 'Integrations',
+  users: 'Users & Roles',
+  backups: 'Local Backups',
+  audit: 'Audit Logs',
+};
+
+function getContextCount(activeTab, settingsSubTab, stats) {
   if (!stats) return '';
   if (activeTab === 'vulnerabilities') {
     const openCount = stats.open_tracked ?? stats.open_matched_vulnerabilities;
@@ -28,7 +35,7 @@ function getContextCount(activeTab, stats) {
   if (activeTab === 'feeds' && stats.enabled_feeds !== undefined) {
     return `${stats.enabled_feeds} active`;
   }
-  if (activeTab === 'channels' && stats.enabled_channels !== undefined) {
+  if (activeTab === 'settings' && settingsSubTab === 'notifications' && stats.enabled_channels !== undefined) {
     return `${stats.enabled_channels} active`;
   }
   return '';
@@ -59,6 +66,7 @@ function getLatestSyncIso(stats) {
 
 export function Topbar({
   activeTab,
+  settingsSubTab = '',
   darkMode,
   onToggleTheme,
   onSyncAll,
@@ -75,7 +83,8 @@ export function Topbar({
   const isAdmin = role === 'admin';
   const canEdit = role === 'admin' || role === 'analyst';
   const title = TITLES[activeTab] || TITLES.dashboard;
-  const contextCount = getContextCount(activeTab, stats);
+  const subTitle = activeTab === 'settings' ? SETTINGS_SUB_TITLES[settingsSubTab] || '' : '';
+  const contextCount = getContextCount(activeTab, settingsSubTab, stats);
   const [bellOpen, setBellOpen] = useState(false);
   const [recentLogs, setRecentLogs] = useState([]);
   const [logsLoading, setLogsLoading] = useState(false);
@@ -84,6 +93,7 @@ export function Topbar({
 
   const anyRunning = Object.values(stats?.scheduler || {}).some((s) => s?.running);
   const latestSyncIso = getLatestSyncIso(stats);
+  const hasStatusPills = Boolean(stats?.open_kevs > 0 || stats?.trending_cves > 0 || anyRunning || latestSyncIso);
 
   useEffect(() => {
     if (!bellOpen) return undefined;
@@ -124,9 +134,17 @@ export function Topbar({
 
   return (
     <header class="sticky top-0 z-20 bg-[#F5F5F7]/65 dark:bg-[#0B0C0F]/60 backdrop-blur-xl backdrop-saturate-150 border-b border-black/[0.08] dark:border-white/[0.10] px-5 md:px-8 py-3">
-      <div class="flex flex-wrap items-center justify-between gap-4">
-        <div class="flex items-center gap-2.5 min-w-0">
-          <h1 class="text-base font-semibold tracking-tight truncate">{title}</h1>
+      <div class="flex items-center justify-between gap-4 min-h-[34px]">
+        <div class="flex items-center gap-2 min-w-0 flex-1">
+          <h1 class="text-base font-semibold tracking-tight truncate flex items-center gap-2 min-w-0">
+            <span class={subTitle ? 'text-black/50 dark:text-white/50 font-medium' : ''}>{title}</span>
+            {subTitle && (
+              <>
+                <span class="text-black/25 dark:text-white/25 font-normal">/</span>
+                <span class="truncate">{subTitle}</span>
+              </>
+            )}
+          </h1>
           {contextCount && (
             <span class="font-mono text-[11px] px-1.5 py-0.5 rounded-md bg-black/[0.05] dark:bg-white/[0.07] text-black/55 dark:text-white/55 shrink-0">
               {contextCount}
@@ -134,47 +152,52 @@ export function Topbar({
           )}
         </div>
 
-        <div class="hidden xl:flex items-center gap-2">
-          {stats?.open_kevs > 0 && (
-            <button
-              type="button"
-              onClick={() => onQuickFilter?.({ reset: true, segment: 'open', kevOnly: true, sort: 'kev_due' })}
-              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-mono text-[11px] font-medium bg-red-500/10 hover:bg-red-500/15 text-red-700 dark:text-red-300 border border-red-500/20 transition"
-              title="View Open Watchlist KEVs"
-            >
-              <span class="w-1.5 h-1.5 rounded-full bg-red-500" />
-              <span>
-                {stats.open_kevs} Open {stats.open_kevs === 1 ? 'KEV' : 'KEVs'}
-              </span>
-            </button>
+        <div class="flex items-center gap-2.5 shrink-0">
+          {hasStatusPills && (
+            <>
+              <div class="hidden xl:flex items-center gap-2 shrink-0">
+                {stats?.open_kevs > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => onQuickFilter?.({ reset: true, segment: 'open', kevOnly: true, sort: 'kev_due' })}
+                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-mono text-[11px] font-medium whitespace-nowrap bg-red-500/10 hover:bg-red-500/15 text-red-700 dark:text-red-300 border border-red-500/20 transition"
+                    title="View Open Watchlist KEVs"
+                  >
+                    <span class="w-1.5 h-1.5 rounded-full bg-red-500" />
+                    <span>
+                      {stats.open_kevs} Open {stats.open_kevs === 1 ? 'KEV' : 'KEVs'}
+                    </span>
+                  </button>
+                )}
+
+                {stats?.trending_cves > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => onQuickFilter?.({ reset: true, segment: 'all', minBlogMentions: '1', sort: 'trending' })}
+                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-mono text-[11px] font-medium whitespace-nowrap bg-amber-500/10 hover:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/20 transition"
+                    title="View CVEs mentioned in Vendor Blogs"
+                  >
+                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                    <span>{stats.trending_cves} Trending</span>
+                  </button>
+                )}
+
+                {(anyRunning || latestSyncIso) && (
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-mono text-[11px] font-medium whitespace-nowrap bg-black/[0.04] dark:bg-white/[0.06] text-black/60 dark:text-white/60 border border-black/[0.06] dark:border-white/[0.08]">
+                    <span
+                      class={`w-1.5 h-1.5 rounded-full ${
+                        anyRunning ? 'bg-blue-500 animate-pulse' : 'bg-emerald-500'
+                      }`}
+                    />
+                    <span>{anyRunning ? 'Polling...' : `Synced ${formatRelativeTime(latestSyncIso)}`}</span>
+                  </span>
+                )}
+              </div>
+              <span class="hidden xl:block h-4 w-px bg-black/[0.08] dark:bg-white/[0.10] shrink-0" aria-hidden="true" />
+            </>
           )}
 
-          {stats?.trending_cves > 0 && (
-            <button
-              type="button"
-              onClick={() => onQuickFilter?.({ reset: true, segment: 'all', minBlogMentions: '1', sort: 'trending' })}
-              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-mono text-[11px] font-medium bg-amber-500/10 hover:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/20 transition"
-              title="View CVEs mentioned in Vendor Blogs"
-            >
-              <span class="w-1.5 h-1.5 rounded-full bg-amber-500" />
-              <span>{stats.trending_cves} Trending</span>
-            </button>
-          )}
-
-          {(anyRunning || latestSyncIso) && (
-            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-mono text-[11px] font-medium bg-black/[0.04] dark:bg-white/[0.06] text-black/60 dark:text-white/60 border border-black/[0.06] dark:border-white/[0.08]">
-              <span
-                class={`w-1.5 h-1.5 rounded-full ${
-                  anyRunning ? 'bg-blue-500 animate-pulse' : 'bg-emerald-500'
-                }`}
-              />
-              <span>{anyRunning ? 'Polling...' : `Synced ${formatRelativeTime(latestSyncIso)}`}</span>
-            </span>
-          )}
-        </div>
-
-        <div class="flex items-center gap-2.5">
-          <div class="relative hidden sm:block w-56 lg:w-72 xl:w-80">
+          <div class="relative hidden sm:block w-48 lg:w-60 2xl:w-72">
             <SearchIcon className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-black/40 dark:text-white/40" />
             <input
               type="search"

@@ -24,7 +24,10 @@ export function FeedsView({ authStatus = null, onToast, onSelectCve, refreshKey 
   const [deleting, setDeleting] = useState(false);
 
   async function loadFeeds() {
-    const [data, ch] = await Promise.all([apiFetch('/api/feeds'), apiFetch('/api/channels')]);
+    const [data, ch] = await Promise.all([
+      apiFetch('/api/feeds?exclude_category=Vendor%20Blog'),
+      apiFetch('/api/channels'),
+    ]);
     setFeeds(data);
     setChannels(ch);
   }
@@ -32,7 +35,7 @@ export function FeedsView({ authStatus = null, onToast, onSelectCve, refreshKey 
   async function loadItems() {
     setItemsLoading(true);
     try {
-      const params = new URLSearchParams({ limit: '50' });
+      const params = new URLSearchParams({ limit: '50', exclude_category: 'Vendor Blog' });
       if (feedFilter) params.set('feed_id', feedFilter);
       if (query.trim()) params.set('q', query.trim());
       if (onlyCve) params.set('has_cve', 'true');
@@ -257,7 +260,7 @@ export function FeedsView({ authStatus = null, onToast, onSelectCve, refreshKey 
                       <span class="text-sm font-semibold">{f.name}</span>
                       <span class="vp-badge bg-black/[0.06] dark:bg-white/[0.08]">{f.category}</span>
                       {f.notify_enabled && (
-                        <span class="vp-badge bg-emerald-500/12 text-emerald-700 dark:text-emerald-300">Alerts On</span>
+                        <span class="vp-badge bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">Alerts On</span>
                       )}
                     </div>
                     <div class="text-xs text-black/50 dark:text-white/50 truncate mt-1">{f.url}</div>

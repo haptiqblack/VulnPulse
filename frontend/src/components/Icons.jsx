@@ -263,3 +263,41 @@ export function LogOutIcon({ className }) {
     </svg>
   );
 }
+
+export function DatabaseIcon({ className }) {
+  return (
+    <svg {...iconProps(className)}>
+      <ellipse cx="12" cy="5" rx="8" ry="3" />
+      <path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5" />
+      <path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3" />
+    </svg>
+  );
+}
+
+export function FileTextIcon({ className }) {
+  return (
+    <svg {...iconProps(className)}>
+      <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+      <path d="M14 2v6h6" />
+      <path d="M8 13h8" />
+      <path d="M8 17h5" />
+    </svg>
+  );
+}
+
+export function ChevronUpIcon({ className }) {
+  return (
+    <svg {...iconProps(className)}>
+      <path d="M18 15l-6-6-6 6" />
+    </svg>
+  );
+}
+
+export function CopyIcon({ className }) {
+  return (
+    <svg {...iconProps(className)}>
+      <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+      <path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1" />
+    </svg>
+  );
+}

@@ -123,7 +123,13 @@ export function DashboardView({
           </div>
           <button
             type="button"
-            onClick={() => onNavigate('channels', { channelsTab: 'history', channelsStatus: 'failed' })}
+            onClick={() =>
+              onNavigate('settings', {
+                settingsTab: 'notifications',
+                channelsTab: 'history',
+                channelsStatus: 'failed',
+              })
+            }
             class="vp-btn-secondary py-1.5 px-3 text-xs text-red-700 dark:text-red-300 border-red-500/30"
           >
             Review &amp; Retry
@@ -188,8 +194,8 @@ export function DashboardView({
           type="button"
           onClick={() =>
             (stats?.failed_alerts_24h ?? 0) > 0
-              ? onNavigate('channels', { channelsTab: 'history', channelsStatus: 'failed' })
-              : onNavigate('channels')
+              ? onNavigate('settings', { settingsTab: 'notifications', channelsTab: 'history', channelsStatus: 'failed' })
+              : onNavigate('settings', { settingsTab: 'notifications' })
           }
           class="p-4 sm:p-5 text-left hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition"
         >
@@ -229,22 +235,22 @@ export function DashboardView({
 
         let summaryBadge = {
           text: 'All active sources current',
-          cls: 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300',
+          cls: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
         };
         if (errorCount > 0) {
           summaryBadge = {
             text: `${errorCount} error${errorCount > 1 ? 's' : ''}`,
-            cls: 'bg-red-500/12 text-red-700 dark:text-red-300',
+            cls: 'bg-red-500/15 text-red-700 dark:text-red-300',
           };
         } else if (syncingCount > 0) {
           summaryBadge = {
             text: `${syncingCount} syncing`,
-            cls: 'bg-blue-500/12 text-blue-700 dark:text-blue-300',
+            cls: 'bg-blue-500/15 text-blue-700 dark:text-blue-300',
           };
         } else if (staleCount > 0) {
           summaryBadge = {
             text: `${staleCount} overdue`,
-            cls: 'bg-amber-500/12 text-amber-800 dark:text-amber-300',
+            cls: 'bg-amber-500/15 text-amber-800 dark:text-amber-300',
           };
         } else if (pendingCount > 0) {
           summaryBadge = {
@@ -401,7 +407,11 @@ export function DashboardView({
                   {selectedSource.target_tab && (isAdmin || selectedSource.target_tab !== 'integrations') && (
                     <button
                       type="button"
-                      onClick={() => onNavigate(selectedSource.target_tab)}
+                      onClick={() =>
+                        selectedSource.target_tab === 'integrations'
+                          ? onNavigate('settings', { settingsTab: 'integrations' })
+                          : onNavigate(selectedSource.target_tab)
+                      }
                       class="vp-btn-secondary py-1 px-2.5 text-[11px]"
                     >
                       Open {selectedSource.target_tab === 'integrations' ? 'Integrations' : selectedSource.target_tab === 'feeds' ? 'Feeds' : 'Vulnerabilities'} &rarr;

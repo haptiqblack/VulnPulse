@@ -596,7 +596,7 @@ export function IntegrationsView({ stats, onToast, onChanged }) {
             }}
           />
         ) : (
-          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           {INTEGRATION_CATALOG.map((item) => {
             const enabled = isIntegrationOn(item.id);
             const configuredCount =
@@ -631,7 +631,7 @@ export function IntegrationsView({ stats, onToast, onChanged }) {
                         <div
                           class={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
                             enabled
-                              ? 'bg-[#0071E3]/12 text-[#0071E3]'
+                              ? 'bg-[#0071E3]/15 text-[#0071E3]'
                               : 'bg-black/[0.05] dark:bg-white/[0.07] text-black/45 dark:text-white/45'
                           }`}
                         >
@@ -669,7 +669,7 @@ export function IntegrationsView({ stats, onToast, onChanged }) {
                     <span
                       class={`vp-badge ${
                         enabled
-                          ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                           : 'bg-black/[0.06] dark:bg-white/[0.08] text-black/55 dark:text-white/55'
                       }`}
                     >

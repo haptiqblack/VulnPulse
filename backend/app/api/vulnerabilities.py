@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import csv
+import io
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
 from app.database import parse_json_list, utc_now_iso
 from app.security.rbac import require_role
@@ -78,24 +80,97 @@ def _row_to_vuln(
     )
 
 
-@router.get("", response_model=VulnerabilityListResponse)
-async def list_vulnerabilities(
-    request: Request,
-    q: str = Query(default="", max_length=200),
+DEFAULT_SORT_DIRS: dict[str, str] = {
+    "recent": "desc",
+    "cve_id": "desc",
+    "vendor": "asc",
+    "cvss": "desc",
+    "epss": "desc",
+    "rules": "desc",
+    "status": "asc",
+    "kev_due": "asc",
+    "trending": "desc",
+}
+
+
+def _csv_safe(val: Any) -> Any:
+    if not isinstance(val, str) or not val:
+        return val
+    if val[0] in ("=", "+", "-", "@", "\t", "\r") or val.lstrip(" \t\r\n").startswith(("=", "+", "-", "@")):
+        return "'" + val
+    return val
+
+
+def _resolve_sort(sort: str, sort_dir: str = "") -> tuple[str, str]:
+    sort_key = (sort or "recent").strip().lower()
+    if sort_key not in DEFAULT_SORT_DIRS:
+        sort_key = "recent"
+    dir_norm = (sort_dir or "").strip().lower()
+    if dir_norm not in ("asc", "desc"):
+        dir_norm = DEFAULT_SORT_DIRS[sort_key]
+    return sort_key, dir_norm
+
+
+def _build_order_sql(sort_key: str, sort_dir: str) -> str:
+    dir_sql = "ASC" if sort_dir == "asc" else "DESC"
+    if sort_key == "cve_id":
+        return (
+            f"CASE WHEN cve_id LIKE 'CVE-%-%' THEN CAST(substr(cve_id, 5, 4) AS INTEGER) ELSE 0 END {dir_sql}, "
+            f"CASE WHEN cve_id LIKE 'CVE-%-%' THEN CAST(substr(cve_id, 10) AS INTEGER) ELSE 0 END {dir_sql}, "
+            f"cve_id {dir_sql}"
+        )
+    if sort_key == "vendor":
+        return (
+            "CASE WHEN TRIM(COALESCE(vendor, '') || COALESCE(product, '') || COALESCE(title, '')) = '' THEN 1 ELSE 0 END ASC, "
+            f"LOWER(TRIM(COALESCE(NULLIF(vendor, ''), '') || ' ' || COALESCE(NULLIF(product, ''), '') || ' ' || COALESCE(title, ''))) {dir_sql}, "
+            "cve_id DESC"
+        )
+    if sort_key == "cvss":
+        return f"CASE WHEN cvss_score IS NULL THEN 1 ELSE 0 END ASC, cvss_score {dir_sql}, is_kev DESC, cve_id DESC"
+    if sort_key == "epss":
+        return f"CASE WHEN epss_score IS NULL THEN 1 ELSE 0 END ASC, epss_score {dir_sql}, COALESCE(cvss_score, -1) DESC, cve_id DESC"
+    if sort_key == "rules":
+        return (
+            f"CASE WHEN json_valid(matched_rules_json) THEN json_array_length(matched_rules_json) ELSE 0 END {dir_sql}, "
+            "COALESCE(cvss_score, -1) DESC, cve_id DESC"
+        )
+    if sort_key == "status":
+        return (
+            "CASE LOWER(COALESCE(status, '')) "
+            "WHEN 'open' THEN 1 "
+            "WHEN 'acknowledged' THEN 2 "
+            "WHEN 'catalog' THEN 3 "
+            "WHEN 'resolved' THEN 4 "
+            "WHEN 'ignored' THEN 5 "
+            f"ELSE 6 END {dir_sql}, COALESCE(last_modified_at, published_at, updated_at) DESC"
+        )
+    if sort_key == "kev_due":
+        return (
+            "is_kev DESC, "
+            "CASE WHEN kev_due_date IS NULL OR kev_due_date = '' THEN 1 ELSE 0 END ASC, "
+            f"kev_due_date {dir_sql}, cve_id DESC"
+        )
+    return f"COALESCE(last_modified_at, published_at, updated_at) {dir_sql}, cve_id DESC"
+
+
+async def _query_vulnerabilities(
+    db: Any,
+    *,
+    q: str = "",
     kev_only: bool = False,
     matched_only: bool = False,
     ransomware_only: bool = False,
-    min_cvss: float | None = Query(default=None, ge=0.0, le=10.0),
-    min_epss: float | None = Query(default=None, ge=0.0, le=1.0),
-    min_blog_mentions: int | None = Query(default=None, ge=1),
-    severity: str = Query(default=""),
-    status: str = Query(default=""),
-    psa: str = Query(default=""),
-    sort: str = Query(default="recent"),
-    limit: int = Query(default=50, ge=1, le=200),
-    offset: int = Query(default=0, ge=0),
-) -> VulnerabilityListResponse:
-    db = request.app.state.db
+    min_cvss: float | None = None,
+    min_epss: float | None = None,
+    min_blog_mentions: int | None = None,
+    severity: str = "",
+    status: str = "",
+    psa: str = "",
+    sort: str = "recent",
+    sort_dir: str = "",
+    limit: int = 50,
+    offset: int = 0,
+) -> tuple[list[VulnerabilityOut], int]:
     clauses: list[str] = []
     params: list[Any] = []
 
@@ -132,29 +207,24 @@ async def list_vulnerabilities(
     elif psa_norm == "unlinked":
         clauses.append("NOT EXISTS (SELECT 1 FROM psa_ticket_links p WHERE p.cve_id = vulnerabilities.cve_id)")
 
+    sort_key, resolved_dir = _resolve_sort(sort, sort_dir)
+
     source_counts: dict[str, int] = {}
-    if min_blog_mentions is not None or sort == "trending":
+    if min_blog_mentions is not None or sort_key == "trending":
         source_counts = await get_cve_blog_source_counts(db)
         if min_blog_mentions is not None:
             eligible = sorted([cid for cid, cnt in source_counts.items() if cnt >= min_blog_mentions])
             if not eligible:
-                return VulnerabilityListResponse(items=[], total=0, limit=limit, offset=offset)
+                return [], 0
             placeholders = ",".join("?" for _ in eligible)
             clauses.append(f"cve_id IN ({placeholders})")
             params.extend(eligible)
 
     where_sql = ("WHERE " + " AND ".join(clauses)) if clauses else ""
-
-    order_map = {
-        "recent": "COALESCE(last_modified_at, published_at, updated_at) DESC",
-        "cvss": "COALESCE(cvss_score, -1) DESC, is_kev DESC",
-        "epss": "COALESCE(epss_score, -1) DESC, COALESCE(cvss_score, -1) DESC",
-        "kev_due": "is_kev DESC, COALESCE(kev_due_date, '9999-12-31') ASC",
-    }
-    order_sql = order_map.get(sort, order_map["recent"])
+    order_sql = _build_order_sql(sort_key, resolved_dir)
 
     async with db.connect() as conn:
-        if sort == "trending":
+        if sort_key == "trending":
             all_cur = await conn.execute(
                 f"SELECT * FROM vulnerabilities {where_sql} ORDER BY {order_sql}",
                 params,
@@ -167,7 +237,7 @@ async def list_vulnerabilities(
                     float(r["cvss_score"] if r["cvss_score"] is not None else -1.0),
                     str(r["last_modified_at"] or r["published_at"] or r["updated_at"] or ""),
                 ),
-                reverse=True,
+                reverse=(resolved_dir == "desc"),
             )
             total = len(all_rows)
             rows = all_rows[offset : offset + limit]
@@ -191,8 +261,142 @@ async def list_vulnerabilities(
         _row_to_vuln(r, links_map.get(r["cve_id"], []), mentions_map.get(r["cve_id"]))
         for r in rows
     ]
+    return items, total
 
+
+@router.get("", response_model=VulnerabilityListResponse)
+async def list_vulnerabilities(
+    request: Request,
+    q: str = Query(default="", max_length=200),
+    kev_only: bool = False,
+    matched_only: bool = False,
+    ransomware_only: bool = False,
+    min_cvss: float | None = Query(default=None, ge=0.0, le=10.0),
+    min_epss: float | None = Query(default=None, ge=0.0, le=1.0),
+    min_blog_mentions: int | None = Query(default=None, ge=1),
+    severity: str = Query(default=""),
+    status: str = Query(default=""),
+    psa: str = Query(default=""),
+    sort: str = Query(default="recent"),
+    sort_dir: str = Query(default=""),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> VulnerabilityListResponse:
+    db = request.app.state.db
+    items, total = await _query_vulnerabilities(
+        db,
+        q=q,
+        kev_only=kev_only,
+        matched_only=matched_only,
+        ransomware_only=ransomware_only,
+        min_cvss=min_cvss,
+        min_epss=min_epss,
+        min_blog_mentions=min_blog_mentions,
+        severity=severity,
+        status=status,
+        psa=psa,
+        sort=sort,
+        sort_dir=sort_dir,
+        limit=limit,
+        offset=offset,
+    )
     return VulnerabilityListResponse(items=items, total=total, limit=limit, offset=offset)
+
+
+@router.get("/export")
+async def export_vulnerabilities_csv(
+    request: Request,
+    q: str = Query(default="", max_length=200),
+    kev_only: bool = False,
+    matched_only: bool = False,
+    ransomware_only: bool = False,
+    min_cvss: float | None = Query(default=None, ge=0.0, le=10.0),
+    min_epss: float | None = Query(default=None, ge=0.0, le=1.0),
+    min_blog_mentions: int | None = Query(default=None, ge=1),
+    severity: str = Query(default=""),
+    status: str = Query(default=""),
+    psa: str = Query(default=""),
+    sort: str = Query(default="recent"),
+    sort_dir: str = Query(default=""),
+) -> Response:
+    db = request.app.state.db
+    items, total = await _query_vulnerabilities(
+        db,
+        q=q,
+        kev_only=kev_only,
+        matched_only=matched_only,
+        ransomware_only=ransomware_only,
+        min_cvss=min_cvss,
+        min_epss=min_epss,
+        min_blog_mentions=min_blog_mentions,
+        severity=severity,
+        status=status,
+        psa=psa,
+        sort=sort,
+        sort_dir=sort_dir,
+        limit=5000,
+        offset=0,
+    )
+
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(
+        [
+            "cve_id",
+            "vendor",
+            "product",
+            "title",
+            "severity",
+            "cvss_score",
+            "epss_percent",
+            "is_kev",
+            "kev_due_date",
+            "kev_known_ransomware",
+            "matched_rules",
+            "status",
+            "psa_tickets",
+            "blog_sources",
+            "published_at",
+            "last_modified_at",
+        ]
+    )
+    for v in items:
+        rule_names = "; ".join(str(r.get("name", "")) for r in (v.matched_rules or []) if isinstance(r, dict))
+        ticket_ids = "; ".join(f"CW #{t.ticket_id}" for t in (v.psa_tickets or []))
+        epss_pct = f"{v.epss_score * 100:.2f}" if v.epss_score is not None else ""
+        writer.writerow(
+            [
+                _csv_safe(v.cve_id),
+                _csv_safe(v.vendor),
+                _csv_safe(v.product),
+                _csv_safe(v.title),
+                _csv_safe(v.severity),
+                "" if v.cvss_score is None else f"{v.cvss_score:.1f}",
+                epss_pct,
+                "true" if v.is_kev else "false",
+                _csv_safe(v.kev_due_date or ""),
+                _csv_safe(v.kev_known_ransomware or ""),
+                _csv_safe(rule_names),
+                _csv_safe(v.status),
+                _csv_safe(ticket_ids),
+                v.blog_source_count,
+                _csv_safe(v.published_at or ""),
+                _csv_safe(v.last_modified_at or ""),
+            ]
+        )
+
+    await record_audit_from_request(
+        request,
+        action="vuln.exported",
+        category="triage",
+        target="vulnerabilities.csv",
+        detail=f"Exported {len(items)} of {total} vulnerability row(s) as CSV.",
+    )
+    return Response(
+        content=buf.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="vulnpulse-vulnerabilities.csv"'},
+    )
 
 
 @router.post("/seed-kev", dependencies=[Depends(require_role("admin"))])

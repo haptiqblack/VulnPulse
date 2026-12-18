@@ -132,7 +132,7 @@ export function BlogsView({ authStatus = null, onToast, onSelectCve, refreshKey 
       if (sent > 0) {
         onToast(`Sent test article notification for ${blog.name} (${sent} channel${sent > 1 ? 's' : ''}).`);
       } else if (failed > 0) {
-        onToast('Test article notification failed. Check Notifications -> Delivery Log.', 'error');
+        onToast('Test article notification failed. Check Settings -> Notifications -> Delivery Log.', 'error');
       } else {
         onToast('No enabled chat/webhook/email channels to notify yet.', 'error');
       }

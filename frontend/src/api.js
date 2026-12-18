@@ -85,17 +85,17 @@ export function formatFutureRelativeTime(iso) {
 
 export function severityClasses(severity, isKev = false) {
   if (isKev) {
-    return 'bg-red-500/12 text-red-700 dark:bg-red-500/20 dark:text-red-300 border border-red-500/25';
+    return 'bg-red-500/15 text-red-700 dark:bg-red-500/20 dark:text-red-300 border border-red-500/25';
   }
   switch ((severity || '').toUpperCase()) {
     case 'CRITICAL':
-      return 'bg-red-500/12 text-red-700 dark:bg-red-500/20 dark:text-red-300 border border-red-500/20';
+      return 'bg-red-500/15 text-red-700 dark:bg-red-500/20 dark:text-red-300 border border-red-500/20';
     case 'HIGH':
-      return 'bg-orange-500/12 text-orange-700 dark:bg-orange-500/20 dark:text-orange-300 border border-orange-500/20';
+      return 'bg-orange-500/15 text-orange-700 dark:bg-orange-500/20 dark:text-orange-300 border border-orange-500/20';
     case 'MEDIUM':
-      return 'bg-amber-500/12 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300 border border-amber-500/20';
+      return 'bg-amber-500/15 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300 border border-amber-500/20';
     case 'LOW':
-      return 'bg-blue-500/12 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300 border border-blue-500/20';
+      return 'bg-blue-500/15 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300 border border-blue-500/20';
     default:
       return 'bg-black/[0.06] text-black/60 dark:bg-white/[0.08] dark:text-white/60 border border-transparent';
   }

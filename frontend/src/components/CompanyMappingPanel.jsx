@@ -202,21 +202,21 @@ export function CompanyMappingPanel({ onOpenConnectWise, onOpenNinjaOne, onToast
           <span class="vp-badge bg-black/[0.05] dark:bg-white/[0.07] text-black/75 dark:text-white/75 font-mono">
             NinjaOne Orgs: {summary.ninjaone_org_count || 0}
           </span>
-          <span class="vp-badge bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 font-mono">
+          <span class="vp-badge bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-mono">
             Matched: {summary.matched_count || 0}
           </span>
           {(summary.suggested_count || 0) > 0 && (
-            <span class="vp-badge bg-[#0071E3]/12 text-[#0071E3] dark:text-[#60A5FA] font-mono">
+            <span class="vp-badge bg-[#0071E3]/15 text-[#0071E3] dark:text-[#60A5FA] font-mono">
               Suggested: {summary.suggested_count}
             </span>
           )}
           {(summary.unmapped_count || 0) > 0 && (
-            <span class="vp-badge bg-amber-500/12 text-amber-800 dark:text-amber-300 font-mono">
+            <span class="vp-badge bg-amber-500/15 text-amber-800 dark:text-amber-300 font-mono">
               Unmapped: {summary.unmapped_count}
             </span>
           )}
           {(summary.stale_count || 0) > 0 && (
-            <span class="vp-badge bg-red-500/12 text-red-700 dark:text-red-300 font-mono">
+            <span class="vp-badge bg-red-500/15 text-red-700 dark:text-red-300 font-mono">
               Stale: {summary.stale_count}
             </span>
           )}
@@ -386,7 +386,7 @@ export function CompanyMappingPanel({ onOpenConnectWise, onOpenNinjaOne, onToast
                             {row.device_count}d
                           </span>
                           {ed.is_internal && (
-                            <span class="vp-badge bg-amber-500/12 text-amber-700 dark:text-amber-300 border border-amber-500/20">
+                            <span class="vp-badge bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/20">
                               Internal
                             </span>
                           )}
@@ -395,7 +395,7 @@ export function CompanyMappingPanel({ onOpenConnectWise, onOpenNinjaOne, onToast
 
                       <td class="py-2.5 px-3 align-middle">
                         {row.mapping_status === 'matched' && (
-                          <span class="vp-badge bg-emerald-500/12 text-emerald-700 dark:text-emerald-300">
+                          <span class="vp-badge bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
                             Matched · {row.cw_company?.identifier || row.cw_company_identifier}
                           </span>
                         )}
@@ -405,12 +405,12 @@ export function CompanyMappingPanel({ onOpenConnectWise, onOpenNinjaOne, onToast
                           </span>
                         )}
                         {row.mapping_status === 'internal_default' && (
-                          <span class="vp-badge bg-amber-500/12 text-amber-800 dark:text-amber-300">
+                          <span class="vp-badge bg-amber-500/15 text-amber-800 dark:text-amber-300">
                             Internal Default
                           </span>
                         )}
                         {row.mapping_status === 'stale' && (
-                          <span class="vp-badge bg-red-500/12 text-red-700 dark:text-red-300">
+                          <span class="vp-badge bg-red-500/15 text-red-700 dark:text-red-300">
                             Not in CW Sync ({row.cw_company_identifier || `#${row.cw_company_id}`})
                           </span>
                         )}
@@ -421,7 +421,7 @@ export function CompanyMappingPanel({ onOpenConnectWise, onOpenNinjaOne, onToast
                         )}
                         {row.mapping_status === 'suggested' && sug && (
                           <div class="flex items-center flex-wrap gap-1.5">
-                            <span class="vp-badge bg-[#0071E3]/12 text-[#0071E3] dark:text-[#60A5FA] border border-[#0071E3]/20">
+                            <span class="vp-badge bg-[#0071E3]/15 text-[#0071E3] dark:text-[#60A5FA] border border-[#0071E3]/20">
                               Recommended: {sug.name} ({sug.identifier}) · {CONFIDENCE_LABELS[sug.confidence] || 'Suggested'}
                             </span>
                             <button

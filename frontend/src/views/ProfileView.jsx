@@ -318,7 +318,7 @@ export function ProfileView({ authStatus, onProfileUpdated, onToast }) {
                       <td class="py-2.5 px-4 font-mono text-[11px]">
                         {s.id_prefix}
                         {s.is_current && (
-                          <span class="ml-2 vp-badge bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 text-[10px]">
+                          <span class="ml-2 vp-badge bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px]">
                             Current
                           </span>
                         )}

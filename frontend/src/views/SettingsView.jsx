@@ -1,9 +1,77 @@
 import { useEffect, useState } from 'preact/hooks';
 import { apiFetch, formatDate } from '../api';
 import { ConfirmModal } from '../components/ConfirmModal';
-import { DownloadIcon, RefreshIcon, SearchIcon, TrashIcon } from '../components/Icons';
+import {
+  BellIcon,
+  DatabaseIcon,
+  DownloadIcon,
+  FileTextIcon,
+  PlugIcon,
+  RefreshIcon,
+  SearchIcon,
+  SlidersIcon,
+  TrashIcon,
+  UsersIcon,
+} from '../components/Icons';
 import { Select } from '../components/Select';
 import { UsersPanel } from '../components/UsersPanel';
+import { ChannelsView } from './ChannelsView';
+import { IntegrationsView } from './IntegrationsView';
+
+const SETTINGS_GROUPS = [
+  {
+    title: 'Alerting & Connections',
+    items: [
+      {
+        id: 'notifications',
+        label: 'Notifications',
+        subtitle: 'Channels & delivery log',
+        icon: BellIcon,
+        adminOnly: false,
+      },
+      {
+        id: 'integrations',
+        label: 'Integrations',
+        subtitle: 'ConnectWise PSA & NinjaOne',
+        icon: PlugIcon,
+        adminOnly: true,
+      },
+    ],
+  },
+  {
+    title: 'System & Access',
+    items: [
+      {
+        id: 'general',
+        label: 'General & Polling',
+        subtitle: 'Intervals, API keys & security',
+        icon: SlidersIcon,
+        adminOnly: true,
+      },
+      {
+        id: 'users',
+        label: 'Users & Roles',
+        subtitle: 'Accounts & RBAC permissions',
+        icon: UsersIcon,
+        adminOnly: true,
+      },
+      {
+        id: 'backups',
+        label: 'Local Backups',
+        subtitle: 'Automated WAL snapshots',
+        icon: DatabaseIcon,
+        adminOnly: true,
+      },
+      {
+        id: 'audit',
+        label: 'Audit Logs',
+        subtitle: 'Activity & security trail',
+        icon: FileTextIcon,
+        adminOnly: true,
+      },
+    ],
+  },
+];
 
 function formatBytes(bytes = 0) {
   if (bytes < 1024) return `${bytes} B`;
@@ -16,30 +84,48 @@ export function SettingsView({
   stats,
   authStatus,
   initialTab = '',
+  onTabChange,
+  channelsRouteState = null,
   animatedBg = true,
   onToggleAnimatedBg,
   onToast,
   onSeedKev,
   seeding,
   onRefreshHealth,
+  onChanged,
   onAuthUpdated,
+  onOpenProfile,
 }) {
-  const [tab, setTab] = useState(initialTab || 'general'); // general | backups | audit
+  const role = String(authStatus?.role || 'admin').toLowerCase();
+  const isAdmin = role === 'admin';
+  const visibleGroups = SETTINGS_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => isAdmin || !item.adminOnly),
+  })).filter((group) => group.items.length > 0);
+  const allVisibleItems = visibleGroups.flatMap((group) => group.items);
+  const validTabIds = new Set(allVisibleItems.map((item) => item.id));
+  const defaultTab = isAdmin ? 'general' : 'notifications';
+
+  const [tab, setTab] = useState(() =>
+    initialTab && validTabIds.has(initialTab) ? initialTab : defaultTab,
+  );
 
   useEffect(() => {
-    if (initialTab) {
+    if (initialTab && validTabIds.has(initialTab)) {
       setTab(initialTab);
+    } else if (!validTabIds.has(tab)) {
+      setTab(defaultTab);
     }
-  }, [initialTab]);
+  }, [initialTab, isAdmin]);
+
+  function selectTab(nextId) {
+    const resolved = validTabIds.has(nextId) ? nextId : defaultTab;
+    setTab(resolved);
+    onTabChange?.(resolved);
+  }
   const [form, setForm] = useState(null);
   const [saving, setSaving] = useState(false);
   const [runningJob, setRunningJob] = useState('');
-  const [pwForm, setPwForm] = useState({ current_password: '', new_password: '', confirm_password: '' });
-  const [changingPw, setChangingPw] = useState(false);
-  const [sessions, setSessions] = useState([]);
-  const [sessionsLoading, setSessionsLoading] = useState(false);
-  const [confirmRevokeOpen, setConfirmRevokeOpen] = useState(false);
-  const [revokingSessions, setRevokingSessions] = useState(false);
 
   // Backups state
   const [backups, setBackups] = useState([]);
@@ -55,30 +141,15 @@ export function SettingsView({
   const [auditCategory, setAuditCategory] = useState('');
   const [auditQuery, setAuditQuery] = useState('');
 
-  async function loadSessions() {
-    if (authStatus?.auth_mode !== 'local') {
-      setSessions([]);
-      return;
-    }
-    setSessionsLoading(true);
-    try {
-      const res = await apiFetch('/api/auth/sessions');
-      setSessions(res.items || []);
-    } catch {
-      setSessions([]);
-    } finally {
-      setSessionsLoading(false);
-    }
-  }
-
   useEffect(() => {
+    if (!isAdmin) return;
     apiFetch('/api/settings')
       .then((data) => setForm(data))
       .catch((err) => onToast(err.message, 'error'));
-    loadSessions();
-  }, [authStatus?.auth_mode]);
+  }, [authStatus?.auth_mode, isAdmin]);
 
   async function loadBackups() {
+    if (!isAdmin) return;
     setBackupsLoading(true);
     try {
       const res = await apiFetch('/api/backups');
@@ -91,6 +162,7 @@ export function SettingsView({
   }
 
   async function loadAuditLogs() {
+    if (!isAdmin) return;
     setAuditLoading(true);
     try {
       const params = new URLSearchParams({ limit: '100' });
@@ -107,12 +179,12 @@ export function SettingsView({
   }
 
   useEffect(() => {
-    if (tab === 'backups') loadBackups();
-  }, [tab]);
+    if (isAdmin && tab === 'backups') loadBackups();
+  }, [tab, isAdmin]);
 
   useEffect(() => {
-    if (tab === 'audit') loadAuditLogs();
-  }, [tab, auditCategory, auditQuery]);
+    if (isAdmin && tab === 'audit') loadAuditLogs();
+  }, [tab, auditCategory, auditQuery, isAdmin]);
 
   async function save(e) {
     e.preventDefault();
@@ -186,94 +258,140 @@ export function SettingsView({
     }
   }
 
-  async function confirmRevokeOtherSessions() {
-    setRevokingSessions(true);
-    try {
-      const res = await apiFetch('/api/auth/sessions/revoke-others', { method: 'POST' });
-      onToast(`Revoked ${res.revoked ?? 0} other active session(s).`);
-      setConfirmRevokeOpen(false);
-      await loadSessions();
-    } catch (err) {
-      onToast(err.message || 'Could not revoke sessions.', 'error');
-    } finally {
-      setRevokingSessions(false);
-    }
-  }
-
-  async function handleChangePassword(e) {
-    e.preventDefault();
-    if (pwForm.new_password.length < 12) {
-      onToast('New password must be at least 12 characters.', 'error');
-      return;
-    }
-    if (pwForm.new_password !== pwForm.confirm_password) {
-      onToast('New passwords do not match.', 'error');
-      return;
-    }
-    setChangingPw(true);
-    try {
-      await apiFetch('/api/auth/change-password', {
-        method: 'POST',
-        body: JSON.stringify({
-          current_password: pwForm.current_password,
-          new_password: pwForm.new_password,
-        }),
-      });
-      setPwForm({ current_password: '', new_password: '', confirm_password: '' });
-      onToast('Admin password updated and other sessions revoked.');
-    } catch (err) {
-      onToast(err.message, 'error');
-    } finally {
-      setChangingPw(false);
-    }
-  }
-
-  if (!form) {
-    return (
-      <div class="vp-card p-6 space-y-3">
-        <div class="vp-skeleton h-5 w-48" />
-        <div class="vp-skeleton h-28 w-full" />
-      </div>
-    );
-  }
+  const activeMeta = allVisibleItems.find((item) => item.id === tab) || allVisibleItems[0];
+  const ActiveIcon = activeMeta?.icon || SlidersIcon;
+  const failedAlertsCount = stats?.failed_alerts_24h ?? 0;
+  const enabledChannelsCount = stats?.enabled_channels ?? 0;
 
   const auditExportParams = new URLSearchParams();
   if (auditCategory) auditExportParams.set('category', auditCategory);
   if (auditQuery.trim()) auditExportParams.set('q', auditQuery.trim());
   const auditExportQs = auditExportParams.toString();
 
+  const renderFormSkeleton = () => (
+    <div class="vp-card p-6 space-y-3">
+      <div class="vp-skeleton h-5 w-48" />
+      <div class="vp-skeleton h-28 w-full" />
+    </div>
+  );
+
   return (
-    <div class="space-y-5">
-      <div class="vp-card p-3 flex flex-wrap items-center justify-between gap-3">
-        <div class="inline-flex p-1 rounded-xl bg-black/[0.04] dark:bg-white/[0.06]">
-          {[
-            { id: 'general', label: 'General & Polling' },
-            { id: 'users', label: 'Users & Roles' },
-            { id: 'backups', label: 'Local Backups' },
-            { id: 'audit', label: 'Audit Logs' },
-          ].map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setTab(t.id)}
-              class={`px-3 py-1.5 rounded-lg text-xs font-medium transition ${
-                tab === t.id
-                  ? 'bg-white dark:bg-[#1E2026] shadow-sm text-[#1D1D1F] dark:text-white'
-                  : 'text-black/60 dark:text-white/60 hover:text-black dark:hover:text-white'
-              }`}
+    <div class="flex flex-col xl:flex-row gap-6 items-start">
+      <nav
+        aria-label="Settings navigation"
+        class="w-full xl:w-64 shrink-0 xl:sticky xl:top-20 vp-card p-2.5"
+      >
+        <div class="flex xl:flex-col gap-1 overflow-x-auto pb-0.5 xl:pb-0">
+          {visibleGroups.map((group, groupIdx) => (
+            <div
+              key={group.title}
+              class={`contents xl:block ${groupIdx > 0 ? 'xl:mt-3 xl:pt-3 xl:border-t xl:border-black/[0.06] xl:dark:border-white/[0.08]' : ''}`}
             >
-              {t.label}
-            </button>
+              <div class="hidden xl:block px-2.5 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-black/40 dark:text-white/35">
+                {group.title}
+              </div>
+              <div class="contents xl:flex xl:flex-col xl:gap-0.5">
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  const active = tab === item.id;
+                  const showFailBadge = item.id === 'notifications' && failedAlertsCount > 0;
+                  const showChannelCount =
+                    item.id === 'notifications' && !showFailBadge && enabledChannelsCount > 0;
+                  const showPsaDot = item.id === 'integrations' && Boolean(stats?.psa_enabled);
+
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => selectTab(item.id)}
+                      class={`relative flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-xl text-left whitespace-nowrap xl:whitespace-normal transition ${
+                        active
+                          ? 'bg-black/[0.06] dark:bg-white/[0.10] text-[#111318] dark:text-white border border-black/[0.06] dark:border-white/[0.08]'
+                          : 'border border-transparent text-black/70 dark:text-white/70 hover:bg-black/[0.04] dark:hover:bg-white/[0.05]'
+                      }`}
+                    >
+                      {active && (
+                        <span class="hidden xl:block absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 rounded-full bg-[#0071E3]" />
+                      )}
+                      <span class="flex items-center gap-2.5 min-w-0">
+                        <span
+                          class={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition ${
+                            active
+                              ? 'bg-[#0071E3]/15 text-[#0071E3] dark:bg-[#0071E3]/20 dark:text-[#60A5FA]'
+                              : 'bg-black/[0.04] dark:bg-white/[0.06] text-black/55 dark:text-white/55'
+                          }`}
+                        >
+                          <Icon className="w-3.5 h-3.5" />
+                        </span>
+                        <span class="min-w-0">
+                          <span class="block text-xs font-semibold leading-tight">{item.label}</span>
+                          <span class="hidden xl:block text-[11px] font-normal text-black/45 dark:text-white/45 truncate leading-tight mt-0.5">
+                            {item.subtitle}
+                          </span>
+                        </span>
+                      </span>
+
+                      {showFailBadge && (
+                        <span class="px-1.5 py-0.5 text-[10px] font-mono font-semibold rounded-md bg-red-500/15 text-red-700 dark:text-red-300 border border-red-500/25 shrink-0">
+                          {failedAlertsCount} !
+                        </span>
+                      )}
+                      {showChannelCount && (
+                        <span class="px-1.5 py-0.5 text-[10px] font-mono font-semibold rounded-md bg-black/[0.05] dark:bg-white/[0.08] text-black/60 dark:text-white/70 shrink-0 tabular-nums">
+                          {enabledChannelsCount}
+                        </span>
+                      )}
+                      {showPsaDot && (
+                        <span
+                          class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"
+                          title="ConnectWise PSA connected"
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           ))}
         </div>
-      </div>
+      </nav>
 
-      {tab === 'general' && (
+      <div class="flex-1 min-w-0 w-full space-y-5">
+        {activeMeta && (
+          <div class="vp-card px-5 py-3.5 flex items-center gap-3">
+            <span class="w-9 h-9 rounded-xl bg-[#0071E3]/10 dark:bg-[#0071E3]/20 text-[#0071E3] dark:text-[#60A5FA] flex items-center justify-center shrink-0">
+              <ActiveIcon className="w-4 h-4" />
+            </span>
+            <div class="min-w-0">
+              <h2 class="text-sm font-semibold tracking-tight leading-tight">{activeMeta.label}</h2>
+              <p class="text-xs text-black/55 dark:text-white/55 mt-0.5 truncate">{activeMeta.subtitle}</p>
+            </div>
+          </div>
+        )}
+
+      {tab === 'notifications' && (
+        <ChannelsView
+          authStatus={authStatus}
+          initialRoute={channelsRouteState}
+          onToast={onToast}
+          onChanged={onChanged || onRefreshHealth}
+        />
+      )}
+
+      {tab === 'integrations' && isAdmin && (
+        <IntegrationsView
+          stats={stats}
+          onToast={onToast}
+          onChanged={onChanged || onRefreshHealth}
+        />
+      )}
+
+      {tab === 'general' && isAdmin && (!form ? renderFormSkeleton() : (
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <form onSubmit={save} class="vp-card p-6 lg:col-span-2 space-y-5">
             <h2 class="text-sm font-semibold">Polling & Integrations</h2>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label class="block text-xs font-medium mb-1">CISA KEV Interval (min)</label>
                 <input
@@ -483,85 +601,30 @@ export function SettingsView({
                 </div>
               )}
 
-              {authStatus?.auth_mode === 'local' && (
-                <form onSubmit={handleChangePassword} class="space-y-2.5 pt-2 border-t border-black/[0.06] dark:border-white/[0.08]">
-                  <div class="font-medium">Change Admin Password</div>
-                  <input
-                    required
-                    type="password"
-                    autocomplete="current-password"
-                    placeholder="Current password"
-                    class="vp-input py-1.5 text-xs"
-                    value={pwForm.current_password}
-                    onInput={(e) => setPwForm({ ...pwForm, current_password: e.currentTarget.value })}
-                  />
-                  <input
-                    required
-                    type="password"
-                    autocomplete="new-password"
-                    placeholder="New password (min 12 chars)"
-                    class="vp-input py-1.5 text-xs"
-                    value={pwForm.new_password}
-                    onInput={(e) => setPwForm({ ...pwForm, new_password: e.currentTarget.value })}
-                  />
-                  <input
-                    required
-                    type="password"
-                    autocomplete="new-password"
-                    placeholder="Confirm new password"
-                    class="vp-input py-1.5 text-xs"
-                    value={pwForm.confirm_password}
-                    onInput={(e) => setPwForm({ ...pwForm, confirm_password: e.currentTarget.value })}
-                  />
-                  <button type="submit" disabled={changingPw} class="vp-btn-secondary w-full py-1.5 text-xs">
-                    {changingPw ? 'Updating...' : 'Update Password'}
+              {authStatus?.auth_mode === 'local' && onOpenProfile && (
+                <div class="pt-3 border-t border-black/[0.06] dark:border-white/[0.08] space-y-2">
+                  <p class="text-[11px] text-black/55 dark:text-white/55">
+                    Update your password and review or revoke active browser sessions from your profile page.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={onOpenProfile}
+                    class="vp-btn-secondary w-full py-1.5 text-xs"
+                  >
+                    Manage Password &amp; Sessions &rarr;
                   </button>
-
-                  <div class="pt-3 border-t border-black/[0.06] dark:border-white/[0.08] space-y-2">
-                    <div class="flex items-center justify-between gap-2">
-                      <span class="font-medium">Active Sessions</span>
-                      <span class="font-mono text-[11px] text-black/55 dark:text-white/55">
-                        {sessionsLoading ? 'Checking...' : `${sessions.length} active`}
-                      </span>
-                    </div>
-                    {sessions.length > 0 && (
-                      <div class="space-y-1 max-h-28 overflow-y-auto">
-                        {sessions.slice(0, 4).map((s) => (
-                          <div
-                            key={`${s.id_prefix}-${s.created_at}`}
-                            class="flex items-center justify-between gap-2 text-[11px] px-2 py-1 rounded-lg bg-black/[0.03] dark:bg-white/[0.04]"
-                          >
-                            <span class="truncate text-black/70 dark:text-white/70">
-                              {s.is_current ? 'Current browser' : s.user_agent || `Session ${s.id_prefix}`}
-                            </span>
-                            <span class="font-mono text-[10px] text-black/45 dark:text-white/45 shrink-0">
-                              {s.id_prefix}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                    <button
-                      type="button"
-                      disabled={sessions.length <= 1 || revokingSessions}
-                      onClick={() => setConfirmRevokeOpen(true)}
-                      class="vp-btn-secondary w-full py-1.5 text-xs disabled:opacity-50"
-                    >
-                      Revoke Other Sessions
-                    </button>
-                  </div>
-                </form>
+                </div>
               )}
             </div>
           </div>
         </div>
-      )}
+      ))}
 
-      {tab === 'users' && (
+      {tab === 'users' && isAdmin && (
         <UsersPanel authStatus={authStatus} onToast={onToast} onSelfUpdated={onAuthUpdated} />
       )}
 
-      {tab === 'backups' && (
+      {tab === 'backups' && isAdmin && (!form ? renderFormSkeleton() : (
         <div class="space-y-5">
           <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <form onSubmit={save} class="vp-card p-6 lg:col-span-2 space-y-4">
@@ -699,9 +762,9 @@ export function SettingsView({
             </div>
           </div>
         </div>
-      )}
+      ))}
 
-      {tab === 'audit' && (
+      {tab === 'audit' && isAdmin && (
         <div class="space-y-4">
           <div class="vp-card p-4 flex flex-wrap items-center justify-between gap-3">
             <div class="flex flex-wrap items-center gap-2">
@@ -820,17 +883,7 @@ export function SettingsView({
         onCancel={() => setPendingDeleteBackup('')}
         onConfirm={confirmDeleteBackup}
       />
-
-      <ConfirmModal
-        open={confirmRevokeOpen}
-        title="Revoke Other Sessions"
-        message={`Sign out ${Math.max(0, sessions.length - 1)} other active session(s)? Your current browser session will remain signed in.`}
-        confirmLabel="Revoke Sessions"
-        danger
-        busy={revokingSessions}
-        onCancel={() => setConfirmRevokeOpen(false)}
-        onConfirm={confirmRevokeOtherSessions}
-      />
+      </div>
     </div>
   );
 }

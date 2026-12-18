@@ -260,14 +260,14 @@ export function UsersPanel({ authStatus, onToast, onSelfUpdated }) {
                           <span
                             class={`vp-badge text-[10px] ${
                               u.enabled
-                                ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
-                                : 'bg-red-500/12 text-red-700 dark:text-red-300'
+                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                : 'bg-red-500/15 text-red-700 dark:text-red-300'
                             }`}
                           >
                             {u.enabled ? 'Active' : 'Disabled'}
                           </span>
                           {u.must_change_password && (
-                            <span class="vp-badge bg-amber-500/12 text-amber-700 dark:text-amber-300 text-[10px]">
+                            <span class="vp-badge bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px]">
                               Temp PW
                             </span>
                           )}

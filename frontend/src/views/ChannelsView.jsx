@@ -38,7 +38,7 @@ export function ChannelsView({ authStatus = null, initialRoute = null, onToast, 
     const histParams = new URLSearchParams({ limit: '50' });
     if (activeStatus) histParams.set('status', activeStatus);
     const [types, list, hist] = await Promise.all([
-      apiFetch('/api/channels/types'),
+      isAdmin ? apiFetch('/api/channels/types') : Promise.resolve([]),
       apiFetch('/api/channels'),
       apiFetch(`/api/alerts?${histParams.toString()}`),
     ]);
@@ -214,7 +214,7 @@ export function ChannelsView({ authStatus = null, initialRoute = null, onToast, 
           <div class="vp-card p-10 text-center">
             <div class="text-sm font-medium">No notification channels configured</div>
             <p class="text-xs text-black/55 dark:text-white/55 mt-1">
-              Connect Microsoft Teams, Slack, Discord, Telegram, Generic Webhooks, or SMTP Email. Configure ConnectWise PSA under Integrations.
+              Connect Microsoft Teams, Slack, Discord, Telegram, Generic Webhooks, or SMTP Email. Configure ConnectWise PSA under Settings → Integrations.
             </p>
             <button
               type="button"
@@ -242,8 +242,8 @@ export function ChannelsView({ authStatus = null, initialRoute = null, onToast, 
                         <span
                           class={`vp-badge ${
                             ch.last_test_status === 'sent'
-                              ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
-                              : 'bg-red-500/12 text-red-700 dark:text-red-300'
+                              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-red-500/15 text-red-700 dark:text-red-300'
                           }`}
                         >
                           Last test: {ch.last_test_status}
@@ -372,12 +372,12 @@ export function ChannelsView({ authStatus = null, initialRoute = null, onToast, 
                             <span
                               class={`vp-badge ${
                                 h.status === 'sent'
-                                  ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                                   : h.status === 'failed'
-                                  ? 'bg-red-500/12 text-red-700 dark:text-red-300'
+                                  ? 'bg-red-500/15 text-red-700 dark:text-red-300'
                                   : h.status === 'retried' || h.status === 'dismissed'
                                   ? 'bg-black/[0.08] dark:bg-white/[0.12] text-black/60 dark:text-white/60'
-                                  : 'bg-amber-500/12 text-amber-700 dark:text-amber-300'
+                                  : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
                               }`}
                             >
                               {h.status}
